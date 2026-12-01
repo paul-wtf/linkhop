@@ -13,7 +13,8 @@ from linkhop.errors import AppError, SourceNotFoundError
 from linkhop.models.api import ConvertResponse
 from linkhop.routes.convert import convert as convert_view
 from linkhop.routes.services import service_name
-from linkhop.url_parser import UnsupportedUrlError
+from linkhop.short_links import is_short_link
+from linkhop.url_parser import UnsupportedUrlError, parse
 
 router = APIRouter(prefix="/api/v1/discord", tags=["discord"])
 log = logging.getLogger(__name__)
@@ -29,7 +30,8 @@ _EVERYWHERE = {
     "contexts": [_IN_GUILD, _IN_BOT_DM, _IN_PRIVATE_CHANNEL],
 }
 _ACCENT = 0x89B4FA
-_LINK = re.compile(r"https?://\S+")
+_LINK = re.compile(r"(?:https?://|spotify:)\S+")
+_TRAILING_PUNCT = ">).,!?\"'"
 
 _TEXTS = {
     "de": {
@@ -72,11 +74,24 @@ def _verify(public_key_hex: str, signature_hex: str, timestamp: str, body: bytes
     return True
 
 
+def _is_music_link(url: str) -> bool:
+    if is_short_link(url):
+        return True
+    try:
+        parse(url)
+    except UnsupportedUrlError:
+        return False
+    return True
+
+
 def _link_of(data: dict[str, Any]) -> str | None:
     if data.get("type") == _MESSAGE_COMMAND:
         message = data.get("resolved", {}).get("messages", {}).get(data.get("target_id"), {})
-        found = _LINK.search(message.get("content", ""))
-        return found.group(0) if found else None
+        for found in _LINK.finditer(message.get("content", "")):
+            candidate = found.group(0).rstrip(_TRAILING_PUNCT)
+            if _is_music_link(candidate):
+                return candidate
+        return None
     options = data.get("options") or []
     return options[0].get("value") if options else None
 

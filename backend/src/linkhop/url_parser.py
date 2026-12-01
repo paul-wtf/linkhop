@@ -95,6 +95,17 @@ def parse(url: str) -> ParsedUrl:
             if m:
                 return ParsedUrl("youtube_music", "album", m.group(1))
 
+    elif host in {"www.youtube.com", "youtube.com", "m.youtube.com"}:
+        if path.rstrip("/") == "/watch":
+            vid = parse_qs(parsed.query).get("v", [""])[0]
+            if _YTM_VIDEO_ID.match(vid):
+                return ParsedUrl("youtube_music", "track", vid)
+
+    elif host == "youtu.be":
+        vid = path.strip("/")
+        if _YTM_VIDEO_ID.match(vid):
+            return ParsedUrl("youtube_music", "track", vid)
+
     elif host in {"music.apple.com", "geo.music.apple.com", "itunes.apple.com"}:
         m = _APPLE_PATH.match(path)
         if m:
