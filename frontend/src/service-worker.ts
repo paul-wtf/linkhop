@@ -1,13 +1,13 @@
-/// <reference path="../.svelte-kit/ambient.d.ts" />
 /// <reference no-default-lib="true"/>
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 
-import { build, files, version } from '$service-worker';
+import { assets, immutable } from '$app/manifest';
+import { version } from '$app/env';
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE = `linkhop-${version}`;
-const ASSETS = [...build, ...files];
+const ASSETS = [...immutable, ...assets];
 
 sw.addEventListener('install', (event) => {
   event.waitUntil(
