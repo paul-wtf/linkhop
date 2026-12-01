@@ -1,4 +1,4 @@
-/// <reference types="@sveltejs/kit" />
+/// <reference path="../.svelte-kit/ambient.d.ts" />
 /// <reference no-default-lib="true"/>
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
