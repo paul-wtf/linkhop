@@ -190,12 +190,14 @@ class TidalAdapter:
         return None
 
     async def search(self, meta: ResolvedContent, target_type: ContentType) -> list[SearchHit]:
-        # ISRC/UPC sind global eindeutige IDs — direkter Filter liefert definitionsgemäß
-        # dieselbe Aufnahme. Ohne diese IDs fällt die Suche auf Metadata-Query zurück.
         if target_type == ContentType.TRACK and meta.isrc:
-            return await self._search_tracks_by_isrc(meta.isrc)
+            hits = await self._search_tracks_by_isrc(meta.isrc)
+            if hits:
+                return hits
         if target_type == ContentType.ALBUM and meta.upc:
-            return await self._search_albums_by_upc(meta.upc)
+            hits = await self._search_albums_by_upc(meta.upc)
+            if hits:
+                return hits
         if target_type == ContentType.TRACK:
             return await self._search_metadata_tracks(meta)
         if target_type == ContentType.ALBUM:

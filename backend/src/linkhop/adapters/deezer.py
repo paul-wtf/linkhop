@@ -98,7 +98,6 @@ class DeezerAdapter:
                     service=self.service_id, id=str(data["id"]),
                     url=data["link"], confidence=1.0, match="isrc",
                 )]
-            return []
         if target_type == ContentType.ALBUM and meta.upc:
             data = await self._get(f"/album/upc:{meta.upc}")
             if data:
@@ -106,7 +105,6 @@ class DeezerAdapter:
                     service=self.service_id, id=str(data["id"]),
                     url=data["link"], confidence=1.0, match="upc",
                 )]
-            return []
         title = _strip_quotes(meta.title)
         artist_clause = (
             f' artist:"{_strip_quotes(meta.artists[0])}"' if meta.artists else ""

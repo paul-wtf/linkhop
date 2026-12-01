@@ -191,9 +191,7 @@ async def test_search_album_metadata_fallback(adapter: DeezerAdapter):
 
 
 @respx.mock
-async def test_search_isrc_miss_does_not_fall_through_to_metadata(adapter: DeezerAdapter):
-    # An ISRC lookup miss must return [] without performing a second /search/track request —
-    # otherwise the matching engine receives unexpected metadata hits.
+async def test_search_isrc_miss_falls_back_to_metadata(adapter: DeezerAdapter):
     isrc_route = respx.get("https://api.deezer.com/track/isrc:NOPE").respond(
         json={"error": {"code": 800, "message": "no data"}}
     )
@@ -206,9 +204,30 @@ async def test_search_isrc_miss_does_not_fall_through_to_metadata(adapter: Deeze
         duration_ms=None, isrc="NOPE", upc=None, artwork="",
     )
     hits = await adapter.search(source, ContentType.TRACK)
-    assert hits == []
+    assert len(hits) >= 1
+    assert all(h.match == "metadata" for h in hits)
     assert isrc_route.call_count == 1
-    assert metadata_route.call_count == 0
+    assert metadata_route.call_count == 1
+
+
+@respx.mock
+async def test_search_upc_miss_falls_back_to_metadata(adapter: DeezerAdapter):
+    upc_route = respx.get("https://api.deezer.com/album/upc:NOPE").respond(
+        json={"error": {"code": 800, "message": "no data"}}
+    )
+    metadata_route = respx.get("https://api.deezer.com/search/album").respond(
+        json=fix("deezer_search_album.json")
+    )
+    source = ResolvedContent(
+        service="spotify", type=ContentType.ALBUM, id="x",
+        url="", title="OutRun", artists=("Kavinsky",), album=None,
+        duration_ms=None, isrc=None, upc="NOPE", artwork="",
+    )
+    hits = await adapter.search(source, ContentType.ALBUM)
+    assert len(hits) == 1
+    assert hits[0].match == "metadata"
+    assert upc_route.call_count == 1
+    assert metadata_route.call_count == 1
 
 
 @respx.mock

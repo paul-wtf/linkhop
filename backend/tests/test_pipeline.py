@@ -310,3 +310,43 @@ async def test_convert_keeps_the_configured_order_of_services():
         ParsedUrl("tidal", "track", "1")
     )
     assert list(result.targets) == ["spotify", "deezer"]
+
+
+async def test_pipeline_resolves_metadata_candidates_in_parallel():
+    in_flight = 0
+    max_in_flight = 0
+
+    class ConcurrentResolveAdapter(FakeAdapter):
+        async def resolve(self, parsed):
+            nonlocal in_flight, max_in_flight
+            in_flight += 1
+            max_in_flight = max(max_in_flight, in_flight)
+            try:
+                await asyncio.sleep(0.02)
+                return await super().resolve(parsed)
+            finally:
+                in_flight -= 1
+
+    tidal = FakeAdapter("tidal", resolve_value=source_meta())
+    spotify = ConcurrentResolveAdapter(
+        "spotify",
+        search_value=[
+            SearchHit(service="spotify", id="sp1", url="https://open.spotify.com/track/sp1",
+                      confidence=0.0, match="metadata"),
+            SearchHit(service="spotify", id="sp2", url="https://open.spotify.com/track/sp2",
+                      confidence=0.0, match="metadata"),
+            SearchHit(service="spotify", id="sp3", url="https://open.spotify.com/track/sp3",
+                      confidence=0.0, match="metadata"),
+        ],
+        resolve_by_id={
+            "sp1": target_meta("spotify", title="Nightcall (Live)"),
+            "sp2": target_meta("spotify", title="Nightcall"),
+            "sp3": target_meta("spotify", title="Nightcall (Acoustic)"),
+        },
+    )
+    result = await Pipeline({"tidal": tidal, "spotify": spotify}).convert(
+        ParsedUrl("tidal", "track", "1")
+    )
+    assert max_in_flight == 3
+    assert result.targets["spotify"].status == "ok"
+    assert result.targets["spotify"].url == "https://open.spotify.com/track/sp2"

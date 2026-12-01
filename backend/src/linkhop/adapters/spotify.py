@@ -136,9 +136,13 @@ class SpotifyAdapter:
 
     async def search(self, meta: ResolvedContent, target_type: ContentType) -> list[SearchHit]:
         if target_type == ContentType.TRACK and meta.isrc:
-            return await self._search_tracks(f"isrc:{meta.isrc}", match="isrc")
+            hits = await self._search_tracks(f"isrc:{meta.isrc}", match="isrc")
+            if hits:
+                return hits
         if target_type == ContentType.ALBUM and meta.upc:
-            return await self._search_albums(f"upc:{meta.upc}", match="upc")
+            hits = await self._search_albums(f"upc:{meta.upc}", match="upc")
+            if hits:
+                return hits
         title = _strip_quotes(meta.title)
         artist_clause = (
             f' artist:"{_strip_quotes(meta.artists[0])}"' if meta.artists else ""

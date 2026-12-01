@@ -133,16 +133,17 @@ async def test_search_by_upc(adapter: AppleMusicAdapter):
 
 
 @respx.mock
-async def test_search_upc_miss_does_not_fall_through_to_metadata(adapter: AppleMusicAdapter):
-    # Ein UPC-Miss muss [] liefern, ohne einen zweiten /search-Request —
-    # sonst bekommt die Matching-Engine unerwartete metadata-Hits.
+async def test_search_upc_miss_falls_back_to_metadata(adapter: AppleMusicAdapter):
     upc_route = respx.get(LOOKUP, params={"upc": "NOPE"}).respond(json=EMPTY)
-    metadata_route = respx.get(SEARCH).respond(json=fix("apple_music_search_song.json"))
-    source = _source(type=ContentType.ALBUM, album=None, duration_ms=None, upc="NOPE")
+    metadata_route = respx.get(SEARCH).respond(json=fix("apple_music_search_album.json"))
+    source = _source(
+        type=ContentType.ALBUM, title="OutRun", album=None, duration_ms=None, upc="NOPE"
+    )
     hits = await adapter.search(source, ContentType.ALBUM)
-    assert hits == []
+    assert len(hits) == 1
+    assert hits[0].match == "metadata"
     assert upc_route.call_count == 1
-    assert metadata_route.call_count == 0
+    assert metadata_route.call_count == 1
 
 
 @respx.mock

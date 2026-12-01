@@ -234,3 +234,49 @@ async def test_resolve_track_links_its_album(adapter: SpotifyAdapter):
     result = await adapter.resolve(ParsedUrl("spotify", "track", "6habFhsOp2NvshLv26DqMb"))
     assert result is not None
     assert result.album_url == "https://open.spotify.com/album/2dIGnmEIy1WZIcZCFSj6i8"
+
+
+@respx.mock
+async def test_search_isrc_miss_falls_back_to_metadata(adapter: SpotifyAdapter):
+    respx.post("https://accounts.spotify.com/api/token").respond(json=fix("spotify_token.json"))
+    search_route = respx.get("https://api.spotify.com/v1/search").mock(
+        side_effect=[
+            httpx.Response(200, json={"tracks": {"items": []}}),
+            httpx.Response(200, json=fix("spotify_search_track.json")),
+        ]
+    )
+    source = ResolvedContent(
+        service="tidal", type=ContentType.TRACK, id="1",
+        url="https://tidal.com/track/1", title="Nightcall",
+        artists=("Kavinsky",), album="Outrun",
+        duration_ms=257000, isrc="NOPE", upc=None, artwork="",
+    )
+    hits = await adapter.search(source, ContentType.TRACK)
+    assert len(hits) == 1
+    assert hits[0].match == "metadata"
+    assert search_route.call_count == 2
+    assert search_route.calls[0].request.url.params["q"] == "isrc:NOPE"
+    assert search_route.calls[1].request.url.params["q"] == 'track:"Nightcall" artist:"Kavinsky"'
+
+
+@respx.mock
+async def test_search_upc_miss_falls_back_to_metadata(adapter: SpotifyAdapter):
+    respx.post("https://accounts.spotify.com/api/token").respond(json=fix("spotify_token.json"))
+    search_route = respx.get("https://api.spotify.com/v1/search").mock(
+        side_effect=[
+            httpx.Response(200, json={"albums": {"items": []}}),
+            httpx.Response(200, json=fix("spotify_search_album.json")),
+        ]
+    )
+    source = ResolvedContent(
+        service="tidal", type=ContentType.ALBUM, id="1",
+        url="https://tidal.com/album/1", title="OutRun",
+        artists=("Kavinsky",), album=None,
+        duration_ms=None, isrc=None, upc="NOPE", artwork="",
+    )
+    hits = await adapter.search(source, ContentType.ALBUM)
+    assert len(hits) == 1
+    assert hits[0].match == "metadata"
+    assert search_route.call_count == 2
+    assert search_route.calls[0].request.url.params["q"] == "upc:NOPE"
+    assert search_route.calls[1].request.url.params["q"] == 'album:"OutRun" artist:"Kavinsky"'
