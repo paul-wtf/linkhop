@@ -2,10 +2,11 @@
   import { onDestroy } from 'svelte';
   import type { ConvertResponse } from '#lib/api/types.ts';
   import { accentFor, hslCss, loadCoverHue, type Hue } from '#lib/coverColor.ts';
+  import { formatLinksText, toDeepLink } from '#lib/deepLinks.ts';
   import { t } from '#lib/i18n.ts';
   import { preferredLink } from '#lib/preferred.ts';
   import { createCopyFeedback } from '#lib/stores/copyFeedback.ts';
-  import { preferredService } from '#lib/stores/preferences.ts';
+  import { preferredService, useDeepLinks } from '#lib/stores/preferences.ts';
   import { services } from '#lib/stores/services.ts';
   import { effectiveTheme } from '#lib/stores/theme.ts';
   import ServiceList from './ServiceList.svelte';
@@ -63,14 +64,30 @@
   const { copied: idCopied } = idFeedback;
   let copiedIdKind = $state<'isrc' | 'upc' | null>(null);
 
+  const fmtFeedback = createCopyFeedback();
+  const { copied: fmtCopied } = fmtFeedback;
+
   async function copyIdentifier(kind: 'isrc' | 'upc', value: string) {
     copiedIdKind = kind;
     await idFeedback.copy(value);
   }
 
-  onDestroy(() => idFeedback.destroy());
+  async function copyFormatted() {
+    const text = formatLinksText(result, (id) => $services[id]?.name ?? id);
+    await fmtFeedback.copy(text);
+  }
 
-  let openUrl = $derived(preferredLink(result, $preferredService));
+  onDestroy(() => {
+    idFeedback.destroy();
+    fmtFeedback.destroy();
+  });
+
+  let rawOpenUrl = $derived(preferredLink(result, $preferredService));
+  let openUrl = $derived(
+    rawOpenUrl && $preferredService && $useDeepLinks
+      ? toDeepLink($preferredService, rawOpenUrl)
+      : rawOpenUrl
+  );
   let openName = $derived(
     $preferredService ? ($services[$preferredService]?.name ?? $preferredService) : ''
   );
@@ -170,7 +187,12 @@
       {pending}
     />
 
-    {@render share?.(result)}
+    <div class="card-footer">
+      {@render share?.(result)}
+      <button type="button" class="copy-formatted" onclick={copyFormatted}>
+        {$fmtCopied ? $t('copied') : $t('copy_formatted')}
+      </button>
+    </div>
   </div>
 </article>
 
@@ -326,6 +348,28 @@
     transition: filter var(--dur-fast) var(--ease-out);
   }
   .open:hover { filter: brightness(1.12); }
+  .card-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .copy-formatted {
+    margin-top: 1rem;
+    padding: 0.35rem 0.85rem;
+    border: 0;
+    border-radius: var(--r-md);
+    background: var(--surface0);
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.82rem;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  }
+  .copy-formatted:hover {
+    background: var(--surface1);
+    color: var(--accent-text);
+  }
   @media (max-width: 639px) {
     .card { flex-direction: column; align-items: center; text-align: center; padding: 1.1rem; }
     .stage { width: 100%; max-width: 220px; height: auto; aspect-ratio: 1 / 1; }

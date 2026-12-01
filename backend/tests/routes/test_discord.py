@@ -68,11 +68,16 @@ def test_slash_command_defers_and_then_posts_the_links(patched_app):  # noqa: F8
     }))
     assert resp.json() == {"type": 5}
     assert follow_up.call_count == 1
-    embed = json.loads(follow_up.calls.last.request.content)["embeds"][0]
+    body = json.loads(follow_up.calls.last.request.content)
+    embed = body["embeds"][0]
     assert embed["title"] == "Nightcall · Kavinsky"
     assert "[Tidal](https://tidal.com/track/1)" in embed["description"]
     assert "[Spotify](https://open.spotify.com/track/sp1)" in embed["description"]
     assert "Deezer" not in embed["description"]
+    buttons = body["components"][0]["components"]
+    assert [b["label"] for b in buttons] == ["Tidal", "Spotify", "Alle Dienste"]
+    assert all(b["type"] == 2 and b["style"] == 5 for b in buttons)
+    assert "/c/" in buttons[2]["url"]
 
 
 @respx.mock
@@ -167,3 +172,36 @@ def test_message_command_with_only_non_music_urls_reports_no_link(patched_app): 
     body = json.loads(follow_up.calls.last.request.content)
     assert "embeds" not in body
     assert body["content"] == "In dieser Nachricht steht kein Musik-Link."
+
+
+@respx.mock
+def test_slash_command_supports_text_search(patched_app):  # noqa: F811
+    class _SearchableDeezer:
+        def __init__(self, wrapped, source_content):
+            self._wrapped = wrapped
+            self._source = source_content
+            self.service_id = "deezer"
+            self.capabilities = wrapped.capabilities
+
+        async def resolve(self, parsed):
+            return await self._wrapped.resolve(parsed)
+
+        async def search(self, meta, t):
+            return await self._wrapped.search(meta, t)
+
+        async def text_search(self, query):
+            return [self._source]
+
+    tidal_src = patched_app.state.adapters["tidal"]._resolve_value
+    patched_app.state.adapters["deezer"] = _SearchableDeezer(
+        patched_app.state.adapters["deezer"], tidal_src
+    )
+    follow_up = respx.patch(FOLLOW_UP).respond(json={})
+    resp = post(configure(patched_app), command({
+        "type": 1, "name": "linkhop",
+        "options": [{"name": "link", "type": 3, "value": "Kavinsky Nightcall"}],
+    }))
+    assert resp.json() == {"type": 5}
+    body = json.loads(follow_up.calls.last.request.content)
+    assert body["embeds"][0]["title"] == "Nightcall · Kavinsky"
+    assert len(body["components"][0]["components"]) >= 2

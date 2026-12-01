@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ConvertResponse, TargetResult } from '#lib/api/types.ts';
-  import { preferredService } from '#lib/stores/preferences.ts';
+  import { hiddenServices, preferredService, serviceOrder } from '#lib/stores/preferences.ts';
   import { services } from '#lib/stores/services.ts';
   import ServiceItem from './ServiceItem.svelte';
 
@@ -18,12 +18,17 @@
   }
 
   let sourceResult = $derived({ status: 'ok', url: sourceUrl } satisfies TargetResult);
-  let targetEntries = $derived(
-    [...new Set([...pending, ...Object.keys(targets)])]
-      .filter((id) => id !== sourceService)
-      .sort((a, b) => Number(b === $preferredService) - Number(a === $preferredService))
-      .map((id): [string, TargetResult | null] => [id, targets[id] ?? null])
-  );
+  let targetEntries = $derived.by(() => {
+    const rank = new Map($serviceOrder.map((id, i) => [id, i]));
+    return [...new Set([...pending, ...Object.keys(targets)])]
+      .filter((id) => id !== sourceService && !$hiddenServices.includes(id))
+      .sort((a, b) => {
+        const prefDiff = Number(b === $preferredService) - Number(a === $preferredService);
+        if (prefDiff !== 0) return prefDiff;
+        return (rank.get(a) ?? 999) - (rank.get(b) ?? 999);
+      })
+      .map((id): [string, TargetResult | null] => [id, targets[id] ?? null]);
+  });
 </script>
 
 <div class="list">

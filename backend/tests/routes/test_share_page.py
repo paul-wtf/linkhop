@@ -91,11 +91,41 @@ def test_share_page_is_the_frontend_shell_with_preview_tags(app):
     title = "Say &quot;Hi&quot; &lt;now&gt; · Kavinsky, Lovefoxxx"
     assert f"<title>{title} · linkhop</title>" in html
     assert f'<meta property="og:title" content="{title}" />' in html
-    assert '<meta property="og:image" content="https://covers.test/a.jpg?x=1&amp;y=2" />' in html
+    assert f'<meta property="og:image" content="http://linkhop.example/c/{sid}/og.png" />' in html
+    assert '<meta name="twitter:card" content="summary_large_image" />' in html
+    assert 'type="application/json+oembed"' in html
     assert '<meta property="og:type" content="music.song" />' in html
     assert f'<meta property="og:url" content="http://linkhop.example/c/{sid}" />' in html
     assert '<meta property="og:description" content="Tidal · Spotify" />' in html
     assert html.index("og:title") < html.index("</head>")
+
+
+def test_share_og_image_returns_1200x630_png(app):
+    client = TestClient(app)
+    sid = share(client)
+    resp = client.get(f"/c/{sid}/og.png")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "image/png"
+    assert resp.content[:8] == b"\x89PNG\r\n\x1a\n"
+    width = int.from_bytes(resp.content[16:20], "big")
+    height = int.from_bytes(resp.content[20:24], "big")
+    assert (width, height) == (1200, 630)
+
+
+def test_oembed_returns_metadata_for_share_url(app):
+    client = TestClient(app)
+    sid = share(client)
+    resp = client.get(
+        "/api/v1/oembed",
+        params={"url": f"http://linkhop.example/c/{sid}"},
+        headers={"host": "linkhop.example"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["provider_name"] == "linkhop"
+    assert data["thumbnail_url"] == f"http://linkhop.example/c/{sid}/og.png"
+    assert data["thumbnail_width"] == 1200
+    assert data["thumbnail_height"] == 630
 
 
 @respx.mock
