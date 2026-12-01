@@ -29,7 +29,8 @@ describe('formatLinksText', () => {
         id: '1',
         url: 'https://tidal.com/track/1',
         title: 'Nightcall',
-        artists: ['Kavinsky']
+        artists: ['Kavinsky'],
+        artwork: ''
       },
       targets: {
         spotify: { status: 'ok', url: 'https://open.spotify.com/track/sp1' },
