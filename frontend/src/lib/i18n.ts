@@ -71,7 +71,15 @@ const de = {
   copy_formatted: 'Links als Liste kopieren',
   setup: 'Setup',
   setup_title: 'Einrichtung & Kurzbefehle',
-  back_home: '← Zurück'
+  back_home: '← Zurück',
+  batch_title: '{n} Links konvertiert',
+  batch_truncated: 'Auf die ersten 20 Links gekürzt.',
+  playlist_label: 'Playlist',
+  playlist_progress: '{done} von {total} Titeln …',
+  playlist_truncated: 'Zeigt die ersten {shown} von {total} Titeln.',
+  export_m3u: 'M3U',
+  export_csv: 'CSV',
+  export_json: 'JSON'
 };
 
 export type MessageKey = keyof typeof de;
@@ -144,7 +152,15 @@ const en: Record<MessageKey, string> = {
   copy_formatted: 'Copy formatted links',
   setup: 'Setup',
   setup_title: 'Setup & shortcuts',
-  back_home: '← Back'
+  back_home: '← Back',
+  batch_title: '{n} links converted',
+  batch_truncated: 'Truncated to the first 20 links.',
+  playlist_label: 'Playlist',
+  playlist_progress: '{done} of {total} tracks …',
+  playlist_truncated: 'Showing the first {shown} of {total} tracks.',
+  export_m3u: 'M3U',
+  export_csv: 'CSV',
+  export_json: 'JSON'
 };
 
 const MESSAGES: Record<Locale, Record<MessageKey, string>> = { de, en };

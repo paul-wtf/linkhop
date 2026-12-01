@@ -58,6 +58,8 @@ config:
   enableAppleMusic: true
   # -- Apple-Music-Storefront (Länderkatalog) für Lookups und erzeugte Links
   appleMusicStorefront: "de"
+  # -- Tidal country code for catalog availability lookups
+  tidalCountry: "DE"
   # -- Serve /c/<id> from the backend so chat apps get a link preview (title,
   # cover, services). Routes /c/ to the backend, which wraps the frontend's
   # index.html.
@@ -97,6 +99,14 @@ redis:
   master:
     persistence:
       enabled: false
+
+# -- Prometheus metrics
+metrics:
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    scrapeTimeout: 10s
+    additionalLabels: {}
 
 # -- Pull secrets for private container registries
 imagePullSecrets: []

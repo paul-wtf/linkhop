@@ -6,6 +6,11 @@ export type ServiceInfo = components['schemas']['ServiceInfo'];
 export type TargetResult = components['schemas']['TargetResult'];
 export type SearchResponse = components['schemas']['SearchResponse'];
 export type SearchResult = components['schemas']['SearchResult'];
+export type BatchConvertItem = components['schemas']['BatchConvertItem'];
+export type BatchConvertResponse = components['schemas']['BatchConvertResponse'];
+export type PlaylistMeta = components['schemas']['PlaylistMeta'];
+export type PlaylistTrackResult = components['schemas']['PlaylistTrackResult'];
+export type PlaylistResponse = components['schemas']['PlaylistResponse'];
 
 export type ApiErrorCode =
   | 'invalid_url'

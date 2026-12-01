@@ -4,38 +4,60 @@
   import InputBar from '#lib/components/InputBar.svelte';
   import HistoryDropdown from '#lib/components/HistoryDropdown.svelte';
   import ResultCard from '#lib/components/ResultCard.svelte';
+  import BatchResults from '#lib/components/BatchResults.svelte';
+  import PlaylistView from '#lib/components/PlaylistView.svelte';
   import Skeleton from '#lib/components/Skeleton.svelte';
   import ErrorPanel from '#lib/components/ErrorPanel.svelte';
   import SearchResults from '#lib/components/SearchResults.svelte';
   import ShareButton from '#lib/components/ShareButton.svelte';
-  import { convertStream, search } from '#lib/api/client.ts';
+  import { convertBatch, convertPlaylistStream, convertStream, search } from '#lib/api/client.ts';
   import { ApiError } from '#lib/api/types.ts';
   import { addHistory } from '#lib/stores/history.ts';
-  import { isLink } from '#lib/link.ts';
+  import { extractLinks, isLink, isPlaylistUrl } from '#lib/link.ts';
   import { withViewTransition } from '#lib/viewTransition.ts';
-  import type { ConvertResponse, SearchResult } from '#lib/api/types.ts';
+  import type {
+    BatchConvertResponse,
+    ConvertResponse,
+    PlaylistMeta,
+    PlaylistTrackResult,
+    SearchResult
+  } from '#lib/api/types.ts';
 
   let inputValue = $state('');
   let dropdownOpen = $state(false);
   let loading = $state(false);
   let result: ConvertResponse | null = $state(null);
+  let batchResult: BatchConvertResponse | null = $state(null);
+  let playlistMeta: PlaylistMeta | null = $state(null);
+  let playlistTracks: PlaylistTrackResult[] = $state([]);
+  let playlistExpected = $state(0);
+  let playlistStreaming = $state(false);
   let error: ApiError | null = $state(null);
   let matches: SearchResult[] | null = $state(null);
   let pending: string[] = $state([]);
   let complete = $state(false);
   let currentController: AbortController | null = null;
 
+  function resetViews() {
+    error = null;
+    result = null;
+    batchResult = null;
+    playlistMeta = null;
+    playlistTracks = [];
+    playlistExpected = 0;
+    playlistStreaming = false;
+    matches = null;
+    pending = [];
+    complete = false;
+  }
+
   async function runConvert(url: string) {
     currentController?.abort();
     const ctrl = new AbortController();
     currentController = ctrl;
     loading = true;
-    error = null;
-    result = null;
-    matches = null;
+    resetViews();
     inputValue = url;
-    pending = [];
-    complete = false;
     try {
       const res = await convertStream(url, {
         signal: ctrl.signal,
@@ -70,14 +92,71 @@
     }
   }
 
+  async function runBatch(text: string) {
+    currentController?.abort();
+    const ctrl = new AbortController();
+    currentController = ctrl;
+    loading = true;
+    resetViews();
+    inputValue = text;
+    try {
+      const res = await convertBatch({ text }, { signal: ctrl.signal });
+      if (ctrl.signal.aborted) return;
+      batchResult = res;
+    } catch (e) {
+      if (ctrl.signal.aborted || (e as DOMException).name === 'AbortError') return;
+      error = e instanceof ApiError ? e : new ApiError('server_error', 0, String(e));
+    } finally {
+      if (currentController === ctrl) {
+        loading = false;
+        currentController = null;
+      }
+    }
+  }
+
+  async function runPlaylist(url: string) {
+    currentController?.abort();
+    const ctrl = new AbortController();
+    currentController = ctrl;
+    loading = true;
+    resetViews();
+    playlistStreaming = true;
+    inputValue = url;
+    try {
+      const res = await convertPlaylistStream(url, {
+        signal: ctrl.signal,
+        onMeta: (meta) => {
+          if (ctrl.signal.aborted) return;
+          playlistMeta = meta;
+          playlistExpected = Math.min(meta.total_tracks, meta.limit);
+        },
+        onTrack: (_idx, total, item) => {
+          if (ctrl.signal.aborted) return;
+          playlistExpected = total;
+          playlistTracks = [...playlistTracks, item].sort((a, b) => a.index - b.index);
+        }
+      });
+      if (ctrl.signal.aborted) return;
+      playlistMeta = res.playlist;
+      playlistTracks = res.tracks;
+    } catch (e) {
+      if (ctrl.signal.aborted || (e as DOMException).name === 'AbortError') return;
+      error = e instanceof ApiError ? e : new ApiError('server_error', 0, String(e), url);
+    } finally {
+      if (currentController === ctrl) {
+        loading = false;
+        playlistStreaming = false;
+        currentController = null;
+      }
+    }
+  }
+
   async function runSearch(query: string) {
     currentController?.abort();
     const ctrl = new AbortController();
     currentController = ctrl;
     loading = true;
-    error = null;
-    result = null;
-    matches = null;
+    resetViews();
     inputValue = query;
     try {
       const res = await search(query, { signal: ctrl.signal });
@@ -94,6 +173,20 @@
     }
   }
 
+  function handleSubmit(raw: string) {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    if (isPlaylistUrl(trimmed)) {
+      runPlaylist(trimmed);
+    } else if (extractLinks(trimmed).length >= 2) {
+      runBatch(trimmed);
+    } else if (isLink(trimmed)) {
+      runConvert(trimmed);
+    } else {
+      runSearch(trimmed);
+    }
+  }
+
   function pick(detail: { url: string; thumb?: HTMLElement }) {
     if (detail.thumb) detail.thumb.style.viewTransitionName = 'cover';
     withViewTransition(async () => {
@@ -104,10 +197,6 @@
   }
 
   function onWrapFocusOut(event: FocusEvent) {
-    // Close the dropdown only when focus leaves the wrap entirely. Moving
-    // focus between the input and a listbox option (or vice versa) stays
-    // inside currentTarget, so the dropdown remains open while the user
-    // navigates with the keyboard or is about to click a history entry.
     const next = event.relatedTarget as Node | null;
     const wrap = event.currentTarget as HTMLElement;
     if (!next || !wrap.contains(next)) {
@@ -115,8 +204,6 @@
     }
   }
 
-  // Android's share sheet fills `text` ("Here's a song for you… https://…")
-  // and usually leaves `url` empty.
   function sharedLink(params: ReadonlyURLSearchParams): string | null {
     return params.get('url') || (params.get('text')?.match(/https?:\/\/\S+/)?.[0] ?? null);
   }
@@ -125,8 +212,8 @@
     const params = page.url.searchParams;
     const link = sharedLink(params);
     const query = params.get('q')?.trim();
-    if (link) untrack(() => runConvert(link));
-    else if (query) untrack(() => (isLink(query) ? runConvert(query) : runSearch(query)));
+    if (link) untrack(() => handleSubmit(link));
+    else if (query) untrack(() => handleSubmit(query));
   });
 </script>
 
@@ -135,7 +222,7 @@
     <InputBar
       bind:value={inputValue}
       disabled={loading}
-      onsubmit={(detail) => (isLink(detail.url) ? runConvert(detail.url) : runSearch(detail.url))}
+      onsubmit={(detail) => handleSubmit(detail.url)}
       onfocus={() => (dropdownOpen = true)}
     />
     <HistoryDropdown
@@ -145,12 +232,21 @@
     />
   </div>
 
-  {#if loading && !result}
+  {#if loading && !result && !playlistMeta}
     <Skeleton />
   {:else if error}
     {#key error}
       <ErrorPanel {error} />
     {/key}
+  {:else if playlistMeta}
+    <PlaylistView
+      meta={playlistMeta}
+      tracks={playlistTracks}
+      streaming={playlistStreaming}
+      totalExpected={playlistExpected}
+    />
+  {:else if batchResult}
+    <BatchResults batch={batchResult} />
   {:else if matches}
     <SearchResults results={matches} onselect={pick} />
   {:else if result}

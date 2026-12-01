@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import AsyncIterator, Iterable
 from dataclasses import dataclass
 from typing import Literal
@@ -8,6 +9,7 @@ from typing import Literal
 from linkhop.adapters.base import AdapterError, ServiceAdapter
 from linkhop.errors import SourceNotFoundError
 from linkhop.matching import score_candidate, threshold_status
+from linkhop.metrics import MetricsRegistry
 from linkhop.models.domain import ContentType, MatchType, ResolvedContent, SearchHit
 from linkhop.url_parser import ParsedUrl
 
@@ -35,15 +37,32 @@ class ConvertOutcome:
 
 
 class Pipeline:
-    def __init__(self, adapters: dict[str, ServiceAdapter]) -> None:
+    def __init__(
+        self,
+        adapters: dict[str, ServiceAdapter],
+        metrics: MetricsRegistry | None = None,
+    ) -> None:
         self._adapters = adapters
+        self._metrics = metrics
 
     async def resolve_source(self, parsed: ParsedUrl) -> ResolvedContent:
         source_adapter = self._adapters.get(parsed.service)
         if source_adapter is None:
             raise SourceNotFoundError(f"no adapter for source service: {parsed.service}")
 
-        source = await source_adapter.resolve(parsed)
+        t0 = time.monotonic()
+        try:
+            source = await source_adapter.resolve(parsed)
+        except Exception:
+            if self._metrics:
+                self._metrics.observe_adapter(
+                    parsed.service, "resolve", time.monotonic() - t0, ok=False
+                )
+            raise
+        if self._metrics:
+            self._metrics.observe_adapter(
+                parsed.service, "resolve", time.monotonic() - t0, ok=True
+            )
         if source is None:
             raise SourceNotFoundError(
                 f"source not found: {parsed.service}/{parsed.type}/{parsed.id}"
@@ -87,13 +106,39 @@ class Pipeline:
     async def _search_one(
         self, service_id: str, source: ResolvedContent, type_: ContentType
     ) -> TargetOutcome:
+        outcome = await self._search_one_inner(service_id, source, type_)
+        if self._metrics:
+            label = (
+                outcome.match
+                if outcome.status in {"ok", "ok_low"} and outcome.match
+                else outcome.status
+            )
+            self._metrics.observe_match(service_id, label)
+        return outcome
+
+    async def _search_one_inner(
+        self, service_id: str, source: ResolvedContent, type_: ContentType
+    ) -> TargetOutcome:
         adapter = self._adapters[service_id]
+        t0 = time.monotonic()
         try:
             hits: list[SearchHit] = await adapter.search(source, type_)
         except AdapterError as e:
+            if self._metrics:
+                self._metrics.observe_adapter(
+                    service_id, "search", time.monotonic() - t0, ok=False
+                )
             return TargetOutcome(status="error", message=e.message)
         except Exception as e:  # defensive, unknown adapter bug
+            if self._metrics:
+                self._metrics.observe_adapter(
+                    service_id, "search", time.monotonic() - t0, ok=False
+                )
             return TargetOutcome(status="error", message=f"unexpected: {e}")
+        if self._metrics:
+            self._metrics.observe_adapter(
+                service_id, "search", time.monotonic() - t0, ok=True
+            )
 
         if not hits:
             return TargetOutcome(status="not_found")
@@ -159,11 +204,21 @@ class Pipeline:
         self, service_id: str, hit: SearchHit, type_: ContentType
     ) -> ResolvedContent | None:
         adapter = self._adapters[service_id]
+        t0 = time.monotonic()
         try:
-            return await adapter.resolve(
+            res = await adapter.resolve(
                 ParsedUrl(service=service_id, type=type_.value, id=hit.id)
             )
         except Exception:
+            if self._metrics:
+                self._metrics.observe_adapter(
+                    service_id, "resolve", time.monotonic() - t0, ok=False
+                )
             # A failure fetching the candidate's full metadata must not kill the whole
             # convert call — just drop this hit out of scoring.
             return None
+        if self._metrics:
+            self._metrics.observe_adapter(
+                service_id, "resolve", time.monotonic() - t0, ok=True
+            )
+        return res

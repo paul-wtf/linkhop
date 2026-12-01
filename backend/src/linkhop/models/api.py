@@ -92,3 +92,52 @@ class ErrorBody(BaseModel):
 
 class ErrorResponse(BaseModel):
     error: ErrorBody
+
+
+class BatchConvertRequest(BaseModel):
+    urls: list[str] | None = None
+    text: str | None = None
+    targets: list[str] | None = None
+    share: bool = False
+
+
+class BatchConvertItem(BaseModel):
+    url: str
+    status: Literal["ok", "error"]
+    result: ConvertResponse | None = None
+    error: ErrorBody | None = None
+
+
+class BatchConvertResponse(BaseModel):
+    items: list[BatchConvertItem]
+    truncated: bool = False
+
+
+class PlaylistMeta(BaseModel):
+    service: str
+    id: str
+    url: str
+    title: str
+    owner: str | None = None
+    artwork: str = ""
+    total_tracks: int
+    limit: int
+    truncated: bool = False
+
+
+class PlaylistTrackResult(BaseModel):
+    index: int
+    url: str
+    title: str
+    artists: list[str]
+    album: str | None = None
+    duration_ms: int | None = None
+    artwork: str = ""
+    status: Literal["ok", "error"]
+    result: ConvertResponse | None = None
+    error: ErrorBody | None = None
+
+
+class PlaylistResponse(BaseModel):
+    playlist: PlaylistMeta
+    tracks: list[PlaylistTrackResult]

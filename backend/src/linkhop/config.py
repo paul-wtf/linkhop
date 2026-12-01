@@ -55,6 +55,7 @@ class Settings(BaseSettings):
 
     tidal_client_id: str = ""
     tidal_client_secret: str = ""
+    tidal_country: str = "DE"
 
     soundcloud_client_id: str = ""
     qobuz_app_id: str = ""

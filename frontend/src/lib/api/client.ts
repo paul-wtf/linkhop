@@ -1,7 +1,11 @@
 import {
   ApiError,
   type ApiErrorCode,
+  type BatchConvertResponse,
   type ConvertResponse,
+  type PlaylistMeta,
+  type PlaylistResponse,
+  type PlaylistTrackResult,
   type SearchResponse,
   type ServicesResponse,
   type TargetResult
@@ -18,10 +22,13 @@ function mapStatus(status: number, code: string | undefined): ApiErrorCode {
   return 'server_error';
 }
 
-async function open(path: string, opts?: { sourceUrl?: string; signal?: AbortSignal }): Promise<Response> {
+async function open(
+  path: string,
+  opts?: { sourceUrl?: string; signal?: AbortSignal; init?: RequestInit }
+): Promise<Response> {
   let res: Response;
   try {
-    res = await fetch(path, { signal: opts?.signal });
+    res = await fetch(path, { ...opts?.init, signal: opts?.signal });
   } catch (e) {
     if ((e as { name?: string } | null)?.name === 'AbortError') throw e;
     throw new ApiError('offline', 0, 'Keine Verbindung zum Server', opts?.sourceUrl);
@@ -116,6 +123,65 @@ export async function search(
 
 export async function services(): Promise<ServicesResponse> {
   return request<ServicesResponse>(`${BASE}/services`);
+}
+
+export async function convertBatch(
+  payload: { urls?: string[]; text?: string; targets?: string[]; share?: boolean },
+  opts: { signal?: AbortSignal } = {}
+): Promise<BatchConvertResponse> {
+  const res = await open(`${BASE}/convert/batch`, {
+    signal: opts.signal,
+    init: {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }
+  });
+  return res.json() as Promise<BatchConvertResponse>;
+}
+
+export interface PlaylistStreamHandlers {
+  limit?: number;
+  signal?: AbortSignal;
+  onMeta?: (meta: PlaylistMeta) => void;
+  onTrack?: (index: number, total: number, item: PlaylistTrackResult) => void;
+}
+
+export async function convertPlaylistStream(
+  url: string,
+  opts: PlaylistStreamHandlers = {}
+): Promise<PlaylistResponse> {
+  const qs = new URLSearchParams({ url });
+  if (opts.limit) qs.set('limit', String(opts.limit));
+  const res = await open(`${BASE}/playlist/stream?${qs}`, {
+    sourceUrl: url,
+    signal: opts.signal
+  });
+  if (!res.body) {
+    return request<PlaylistResponse>(`${BASE}/playlist?${qs}`, {
+      sourceUrl: url,
+      signal: opts.signal
+    });
+  }
+
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let end: number;
+    while ((end = buffer.indexOf('\n\n')) !== -1) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const event = /^event: (.*)$/m.exec(block)?.[1];
+      const data = JSON.parse(/^data: (.*)$/m.exec(block)?.[1] ?? 'null');
+      if (event === 'meta') opts.onMeta?.(data as PlaylistMeta);
+      else if (event === 'track') opts.onTrack?.(data.index, data.total, data.item);
+      else if (event === 'done') return data as PlaylistResponse;
+    }
+  }
+  throw new ApiError('server_error', 0, 'stream ended before playlist finished', url);
 }
 
 export { ApiError } from './types';
