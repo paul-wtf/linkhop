@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import type { ConvertResponse } from '#lib/api/types.ts';
   import { accentFor, hslCss, loadCoverHue, type Hue } from '#lib/coverColor.ts';
   import { t } from '#lib/i18n.ts';
   import { preferredLink } from '#lib/preferred.ts';
+  import { createCopyFeedback } from '#lib/stores/copyFeedback.ts';
   import { preferredService } from '#lib/stores/preferences.ts';
   import { services } from '#lib/stores/services.ts';
   import { effectiveTheme } from '#lib/stores/theme.ts';
@@ -56,6 +58,17 @@
       previewBroken = true;
     }
   }
+
+  const idFeedback = createCopyFeedback();
+  const { copied: idCopied } = idFeedback;
+  let copiedIdKind = $state<'isrc' | 'upc' | null>(null);
+
+  async function copyIdentifier(kind: 'isrc' | 'upc', value: string) {
+    copiedIdKind = kind;
+    await idFeedback.copy(value);
+  }
+
+  onDestroy(() => idFeedback.destroy());
 
   let openUrl = $derived(preferredLink(result, $preferredService));
   let openName = $derived(
@@ -118,6 +131,31 @@
           <span>{result.source.album}</span>
         {/if}
       </p>
+    {/if}
+
+    {#if result.source.isrc || result.source.upc}
+      <div class="identifiers">
+        {#if result.source.isrc}
+          <button
+            type="button"
+            class="id-chip"
+            title={$t('copy_isrc')}
+            onclick={() => result.source.isrc && copyIdentifier('isrc', result.source.isrc)}
+          >
+            ISRC: {result.source.isrc}{#if $idCopied && copiedIdKind === 'isrc'} · {$t('copied')}{/if}
+          </button>
+        {/if}
+        {#if result.source.upc}
+          <button
+            type="button"
+            class="id-chip"
+            title={$t('copy_upc')}
+            onclick={() => result.source.upc && copyIdentifier('upc', result.source.upc)}
+          >
+            UPC: {result.source.upc}{#if $idCopied && copiedIdKind === 'upc'} · {$t('copied')}{/if}
+          </button>
+        {/if}
+      </div>
     {/if}
 
     {#if openUrl}
@@ -252,6 +290,28 @@
     transition: color var(--dur-fast) var(--ease-out);
   }
   .album a:hover { color: var(--accent-text); }
+
+  .identifiers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.15rem;
+  }
+  .id-chip {
+    border: 0;
+    border-radius: var(--r-xs);
+    background: var(--surface0);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    padding: 0.15rem 0.5rem;
+    cursor: pointer;
+    transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+  }
+  .id-chip:hover {
+    background: var(--surface1);
+    color: var(--accent-text);
+  }
 
   .open {
     align-self: flex-start;

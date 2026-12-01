@@ -270,6 +270,8 @@ export interface components {
             title?: string | null;
             /** Artists */
             artists?: string[] | null;
+            /** Alternatives */
+            alternatives?: components["schemas"]["TargetResult"][] | null;
         };
         /** ValidationError */
         ValidationError: {

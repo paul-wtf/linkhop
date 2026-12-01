@@ -14,6 +14,9 @@ _NAMES = {
     "tidal": "Tidal",
     "youtube_music": "YouTube Music",
     "apple_music": "Apple Music",
+    "bandcamp": "Bandcamp",
+    "soundcloud": "SoundCloud",
+    "qobuz": "Qobuz",
 }
 
 KNOWN_SERVICES = frozenset(_NAMES)

@@ -8,7 +8,9 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from linkhop.adapters.base import AdapterError, ServiceAdapter
 from linkhop.cache import Cache
+from linkhop.errors import SourceNotFoundError
 from linkhop.middleware import enforce_rate_limit
 from linkhop.models.api import (
     CacheInfo,
@@ -17,16 +19,65 @@ from linkhop.models.api import (
     SourceContent,
     TargetResult,
 )
-from linkhop.models.domain import ResolvedContent
+from linkhop.models.domain import ContentType, ResolvedContent
 from linkhop.pipeline import Pipeline, TargetOutcome
 from linkhop.short_id import ShortIdService
 from linkhop.short_links import expand, is_short_link
-from linkhop.url_parser import ParsedUrl, parse
+from linkhop.url_parser import ParsedUrl, parse, parse_identifier
 
 router = APIRouter(prefix="/api/v1", tags=["convert"])
 
+_ID_LOOKUP_ORDER = ("deezer", "spotify", "tidal", "qobuz", "apple_music")
+
+
+async def _resolve_identifier(
+    request: Request, kind: str, value: str
+) -> str:
+    cache: Cache = request.app.state.cache
+    cache_key = f"id:{kind}:{value}"
+    cached = await cache.get(cache_key)
+    if isinstance(cached, str):
+        return cached
+
+    content_type = ContentType.TRACK if kind == "isrc" else ContentType.ALBUM
+    probe = ResolvedContent(
+        service="",
+        type=content_type,
+        id="",
+        url="",
+        title="",
+        artists=(),
+        album=None,
+        duration_ms=None,
+        isrc=value if kind == "isrc" else None,
+        upc=value if kind == "upc" else None,
+        artwork="",
+    )
+    adapters: dict[str, ServiceAdapter] = request.app.state.adapters
+    ordered = [sid for sid in _ID_LOOKUP_ORDER if sid in adapters] + [
+        sid for sid in adapters if sid not in _ID_LOOKUP_ORDER
+    ]
+    for sid in ordered:
+        adapter = adapters[sid]
+        if not adapter.capabilities.supports(content_type):
+            continue
+        try:
+            hits = await adapter.search(probe, content_type)
+        except (AdapterError, Exception):
+            continue
+        for hit in hits:
+            if hit.match == kind and hit.url:
+                await cache.set(cache_key, hit.url)
+                return hit.url
+    raise SourceNotFoundError(f"no match found for {kind}: {value}")
+
 
 async def _parse(request: Request, url: str) -> tuple[ParsedUrl, str]:
+    ident = parse_identifier(url)
+    if ident is not None:
+        resolved_url = await _resolve_identifier(request, ident[0], ident[1])
+        return parse(resolved_url), resolved_url
+
     cache: Cache = request.app.state.cache
     if is_short_link(url):
         short_key = f"short:{url}"
@@ -57,10 +108,12 @@ def _source_model(source: ResolvedContent, preview_url: str | None) -> SourceCon
 
 
 def _target_model(t: TargetOutcome) -> TargetResult:
+    alts = [_target_model(alt) for alt in t.alternatives] if t.alternatives else None
     return TargetResult(
         status=t.status, url=t.url, confidence=t.confidence,
         match=t.match, message=t.message,
         title=t.title, artists=list(t.artists) if t.artists is not None else None,
+        alternatives=alts,
     )
 
 

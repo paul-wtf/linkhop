@@ -60,7 +60,10 @@ const de = {
   search_empty: 'Nichts gefunden.',
   type_track: 'titel',
   type_album: 'album',
-  type_artist: 'künstler'
+  type_artist: 'künstler',
+  other_matches: 'Andere Treffer',
+  copy_isrc: 'ISRC kopieren',
+  copy_upc: 'UPC kopieren'
 };
 
 export type MessageKey = keyof typeof de;
@@ -122,7 +125,10 @@ const en: Record<MessageKey, string> = {
   search_empty: 'Nothing found.',
   type_track: 'track',
   type_album: 'album',
-  type_artist: 'artist'
+  type_artist: 'artist',
+  other_matches: 'Other matches',
+  copy_isrc: 'Copy ISRC',
+  copy_upc: 'Copy UPC'
 };
 
 const MESSAGES: Record<Locale, Record<MessageKey, string>> = { de, en };
