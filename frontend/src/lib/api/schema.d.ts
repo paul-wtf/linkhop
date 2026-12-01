@@ -76,6 +76,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Match */
+        get: operations["match_api_v1_match_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/c/{short_id}": {
         parameters: {
             query?: never;
@@ -353,6 +370,50 @@ export interface operations {
             query: {
                 /** @description Music-service URL */
                 url: string;
+                /** @description Comma-separated list of target service ids */
+                targets?: string | null;
+                /** @description If true, produce a share short-id */
+                share?: boolean;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConvertResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    match_api_v1_match_get: {
+        parameters: {
+            query?: {
+                /** @description Content type to match */
+                type?: "track" | "album" | "artist";
+                /** @description Track, album, or artist name */
+                title?: string | null;
+                /** @description Artist name */
+                artist?: string | null;
+                /** @description Optional album name hint for tracks */
+                album?: string | null;
                 /** @description Comma-separated list of target service ids */
                 targets?: string | null;
                 /** @description If true, produce a share short-id */

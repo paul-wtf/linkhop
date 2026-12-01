@@ -109,6 +109,7 @@ All endpoints under `/api/v1`. Full schema at `/api/v1/docs`.
 | Method | Path                | Purpose                                         |
 | ------ | ------------------- | ----------------------------------------------- |
 | `GET`  | `/convert?url=...`  | Resolve a link; optional `?share=true` returns a short-id |
+| `GET`  | `/match?type=track&artist=...&title=...` | Match a track, album or artist from metadata; optional `?album=...` and `?share=true` |
 | `GET`  | `/search?q=...`     | Find tracks, albums and artists by text (Deezer, or Apple Music if Deezer is off) |
 | `GET`  | `/c/{short_id}`     | JSON lookup for a short-id (frontend renders `/c/{id}`) |
 | `GET`  | `/services`         | Enabled services with display metadata          |
@@ -116,6 +117,11 @@ All endpoints under `/api/v1`. Full schema at `/api/v1/docs`.
 | `GET`  | `/opensearch.xml`   | OpenSearch description, so browsers offer linkhop as a search engine |
 | `GET`  | `/docs`             | Swagger UI                                      |
 | `GET`  | `/openapi.json`     | OpenAPI schema                                  |
+
+Two redirect routes live at the root instead of `/api/v1`:
+
+- `GET /go/{service}?url=...` (or `?type=track&artist=...&title=...`) sends a 302 redirect straight to the target service, or to `/c/{short_id}` if that service has no match.
+- `GET /c/{short_id}/{service}` sends a 302 redirect from an existing short link to `{service}`, falling back to `/c/{short_id}` when not found.
 
 ## Deployment
 

@@ -16,6 +16,8 @@ _NAMES = {
     "apple_music": "Apple Music",
 }
 
+KNOWN_SERVICES = frozenset(_NAMES)
+
 
 def service_name(service_id: str) -> str:
     return _NAMES.get(service_id, service_id)
