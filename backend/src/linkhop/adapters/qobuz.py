@@ -52,9 +52,14 @@ class QobuzAdapter:
             data = await self._get("/track/get", {"track_id": parsed.id})
             if not data or not data.get("id"):
                 return None
-            album = data.get("album") if isinstance(data.get("album"), dict) else {}
-            performer = data.get("performer") if isinstance(data.get("performer"), dict) else {}
-            album_artist = album.get("artist") if isinstance(album.get("artist"), dict) else {}
+            raw_album = data.get("album")
+            album: dict[str, Any] = raw_album if isinstance(raw_album, dict) else {}
+            raw_performer = data.get("performer")
+            performer: dict[str, Any] = raw_performer if isinstance(raw_performer, dict) else {}
+            raw_album_artist = album.get("artist")
+            album_artist: dict[str, Any] = (
+                raw_album_artist if isinstance(raw_album_artist, dict) else {}
+            )
             artist_name = str(performer.get("name") or album_artist.get("name") or "").strip()
             duration = data.get("duration")
             album_id = album.get("id")
@@ -77,7 +82,8 @@ class QobuzAdapter:
             data = await self._get("/album/get", {"album_id": parsed.id})
             if not data or not data.get("id"):
                 return None
-            artist = data.get("artist") if isinstance(data.get("artist"), dict) else {}
+            raw_artist = data.get("artist")
+            artist: dict[str, Any] = raw_artist if isinstance(raw_artist, dict) else {}
             artist_name = str(artist.get("name") or "").strip()
             return ResolvedContent(
                 service=self.service_id,

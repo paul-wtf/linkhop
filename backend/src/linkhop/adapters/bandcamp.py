@@ -90,7 +90,8 @@ class BandcampAdapter:
         if not title:
             return None
 
-        artwork = ld.get("image") if isinstance(ld.get("image"), str) else ""
+        raw_img = ld.get("image")
+        artwork = raw_img if isinstance(raw_img, str) else ""
         by_artist = ld.get("byArtist")
         artist_name = (
             str(by_artist.get("name") or "").strip()
