@@ -53,6 +53,8 @@ spec:
               value: {{ .Values.config.enableAppleMusic | quote }}
             - name: LINKHOP_APPLE_MUSIC_STOREFRONT
               value: {{ .Values.config.appleMusicStorefront | quote }}
+            - name: LINKHOP_TIDAL_COUNTRY
+              value: {{ .Values.config.tidalCountry | quote }}
             {{- if .Values.config.sharePreviews }}
             - name: LINKHOP_FRONTEND_URL
               value: "http://{{ include "linkhop.fullname" . }}-frontend"

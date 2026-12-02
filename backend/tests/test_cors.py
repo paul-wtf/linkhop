@@ -26,11 +26,11 @@ def test_an_unlisted_origin_gets_no_cors_header():
     assert "access-control-allow-origin" not in resp.headers
 
 
-def test_preflight_allows_get_only():
+def test_preflight_allows_get_and_post():
     client = TestClient(create_app(Settings(cors_allow_origins=["https://paul.wtf"])))
     resp = client.options(
         "/api/v1/convert",
         headers={"Origin": "https://paul.wtf", "Access-Control-Request-Method": "GET"},
     )
     assert resp.status_code == 200
-    assert resp.headers["access-control-allow-methods"] == "GET"
+    assert resp.headers["access-control-allow-methods"] == "GET, POST"

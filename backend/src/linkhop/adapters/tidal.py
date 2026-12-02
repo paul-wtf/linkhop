@@ -60,14 +60,20 @@ class TidalAdapter:
 
     _API = "https://openapi.tidal.com/v2"
     _TOKEN = "https://auth.tidal.com/v1/oauth2/token"
-    # CountryCode ist bei Tidal OpenAPI-Queries de-facto Pflicht für Availability-Filter.
-    # V1: Backend-Standort DE — wird Settings-Field, wenn das Deployment regional variiert.
     _COUNTRY = "DE"
 
-    def __init__(self, client: httpx.AsyncClient, client_id: str, client_secret: str) -> None:
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        client_id: str,
+        client_secret: str,
+        *,
+        country: str = "DE",
+    ) -> None:
         self._http = client
         self._cid = client_id
         self._csec = client_secret
+        self._country = country.strip().upper() or self._COUNTRY
         self._token: str | None = None
         self._token_exp: float = 0.0
 
@@ -96,7 +102,7 @@ class TidalAdapter:
         self, path: str, params: dict[str, Any] | None = None
     ) -> dict[str, Any] | None:
         token = await self._ensure_token()
-        p: dict[str, Any] = {"countryCode": self._COUNTRY}
+        p: dict[str, Any] = {"countryCode": self._country}
         if params:
             p.update(params)
         resp = await self._http.get(

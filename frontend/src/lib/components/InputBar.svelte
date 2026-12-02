@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '#lib/i18n.ts';
-  import { isLink } from '#lib/link.ts';
+  import { extractLinks, isLink, isPlaylistUrl } from '#lib/link.ts';
   interface Props {
     value?: string;
     disabled?: boolean;
@@ -31,7 +31,8 @@
     const input = e.currentTarget as HTMLInputElement;
     const pasted = e.clipboardData?.getData('text').trim() ?? '';
     const replacesAll = input.selectionStart === 0 && input.selectionEnd === input.value.length;
-    if (!replacesAll || !isLink(pasted)) return;
+    const autoSubmit = isLink(pasted) || isPlaylistUrl(pasted) || extractLinks(pasted).length >= 2;
+    if (!replacesAll || !autoSubmit) return;
     e.preventDefault();
     value = pasted;
     submit();

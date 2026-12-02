@@ -13,6 +13,7 @@ class AppError(Exception):
     code: str
     status: int
     message: str
+    headers: dict[str, str] | None = None
 
     def __post_init__(self) -> None:
         # dataclass-generated __init__ skips Exception.__init__, so str(exc) and
@@ -35,7 +36,11 @@ def _body(code: str, message: str) -> dict:
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError):
-        return JSONResponse(status_code=exc.status, content=_body(exc.code, exc.message))
+        return JSONResponse(
+            status_code=exc.status,
+            content=_body(exc.code, exc.message),
+            headers=exc.headers,
+        )
 
     @app.exception_handler(UnsupportedUrlError)
     async def _unsupported(_: Request, exc: UnsupportedUrlError):

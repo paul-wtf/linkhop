@@ -76,6 +76,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/convert/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Convert Batch */
+        post: operations["convert_batch_api_v1_convert_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlist/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Playlist Stream */
+        get: operations["playlist_stream_api_v1_playlist_stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Playlist */
+        get: operations["playlist_api_v1_playlist_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/match": {
         parameters: {
             query?: never;
@@ -148,6 +199,42 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** BatchConvertItem */
+        BatchConvertItem: {
+            /** Url */
+            url: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "error";
+            result?: components["schemas"]["ConvertResponse"] | null;
+            error?: components["schemas"]["ErrorBody"] | null;
+        };
+        /** BatchConvertRequest */
+        BatchConvertRequest: {
+            /** Urls */
+            urls?: string[] | null;
+            /** Text */
+            text?: string | null;
+            /** Targets */
+            targets?: string[] | null;
+            /**
+             * Share
+             * @default false
+             */
+            share: boolean;
+        };
+        /** BatchConvertResponse */
+        BatchConvertResponse: {
+            /** Items */
+            items: components["schemas"]["BatchConvertItem"][];
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+        };
         /** CacheInfo */
         CacheInfo: {
             /** Hit */
@@ -167,6 +254,13 @@ export interface components {
             /** Opens */
             opens?: number | null;
         };
+        /** ErrorBody */
+        ErrorBody: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -183,6 +277,66 @@ export interface components {
             redis: boolean;
             /** Postgres */
             postgres: boolean;
+        };
+        /** PlaylistMeta */
+        PlaylistMeta: {
+            /** Service */
+            service: string;
+            /** Id */
+            id: string;
+            /** Url */
+            url: string;
+            /** Title */
+            title: string;
+            /** Owner */
+            owner?: string | null;
+            /**
+             * Artwork
+             * @default
+             */
+            artwork: string;
+            /** Total Tracks */
+            total_tracks: number;
+            /** Limit */
+            limit: number;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+        };
+        /** PlaylistResponse */
+        PlaylistResponse: {
+            playlist: components["schemas"]["PlaylistMeta"];
+            /** Tracks */
+            tracks: components["schemas"]["PlaylistTrackResult"][];
+        };
+        /** PlaylistTrackResult */
+        PlaylistTrackResult: {
+            /** Index */
+            index: number;
+            /** Url */
+            url: string;
+            /** Title */
+            title: string;
+            /** Artists */
+            artists: string[];
+            /** Album */
+            album?: string | null;
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /**
+             * Artwork
+             * @default
+             */
+            artwork: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "error";
+            result?: components["schemas"]["ConvertResponse"] | null;
+            error?: components["schemas"]["ErrorBody"] | null;
         };
         /** SearchResponse */
         SearchResponse: {
@@ -409,6 +563,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConvertResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    convert_batch_api_v1_convert_batch_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchConvertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchConvertResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    playlist_stream_api_v1_playlist_stream_get: {
+        parameters: {
+            query: {
+                /** @description Public playlist URL */
+                url: string;
+                limit?: number;
+                /** @description Comma-separated target service ids */
+                targets?: string | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    playlist_api_v1_playlist_get: {
+        parameters: {
+            query: {
+                /** @description Public playlist URL */
+                url: string;
+                limit?: number;
+                /** @description Comma-separated target service ids */
+                targets?: string | null;
+            };
+            header?: {
+                "X-API-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistResponse"];
                 };
             };
             /** @description Validation Error */

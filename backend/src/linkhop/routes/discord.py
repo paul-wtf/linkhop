@@ -160,10 +160,15 @@ async def _resolve_query(request: Request, query: str) -> str:
 
 async def _answer(request: Request, payload: dict[str, Any]) -> None:
     texts = _TEXTS["de" if payload.get("locale", "").startswith("de") else "en"]
-    raw = _link_of(payload.get("data", {}))
+    data = payload.get("data", {})
+    cmd_kind = "message" if data.get("type") == _MESSAGE_COMMAND else "slash"
+    metrics = getattr(request.app.state, "metrics", None)
+    raw = _link_of(data)
     message: dict[str, Any]
+    status = "ok"
     if raw is None or not raw.strip():
         message = {"content": texts["no_link"]}
+        status = "no_link"
     else:
         value = raw.strip()
         try:
@@ -178,11 +183,16 @@ async def _answer(request: Request, payload: dict[str, Any]) -> None:
             }
         except UnsupportedUrlError:
             message = {"content": texts["unsupported"]}
+            status = "unsupported"
         except SourceNotFoundError:
             message = {"content": texts["not_found"]}
+            status = "not_found"
         except Exception:
             log.exception("discord conversion failed")
             message = {"content": texts["failed"]}
+            status = "error"
+    if metrics:
+        metrics.observe_discord(cmd_kind, status)
     url = f"{_API}/webhooks/{payload['application_id']}/{payload['token']}/messages/@original"
     try:
         resp = await request.app.state.http.patch(url, json=message)

@@ -158,9 +158,12 @@ async def convert_stream(
     parsed, url = await _parse(request, url)
     cache: Cache = request.app.state.cache
     adapters = request.app.state.adapters
+    metrics = getattr(request.app.state, "metrics", None)
     cache_key = Cache.convert_key(adapters.keys(), parsed.service, parsed.type, parsed.id)
     cached = await _cached(cache, cache_key)
-    pipeline = Pipeline(adapters)
+    if metrics:
+        metrics.observe_cache(cached is not None)
+    pipeline = Pipeline(adapters, metrics=metrics)
     # Resolved before the response starts, so an unknown source is still a
     # plain 404 and not an event inside a 200.
     source = None if cached else await pipeline.resolve_source(parsed)
@@ -200,12 +203,14 @@ async def convert_stream(
             cache=CacheInfo(hit=False, ttl_seconds=fresh_ttl),
         ))
 
+    headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    headers.update(getattr(request.state, "rate_limit_headers", {}))
     return StreamingResponse(
         events(),
         media_type="text/event-stream",
         # X-Accel-Buffering: nginx-style proxies hold a response back until it
         # is complete unless told otherwise.
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        headers=headers,
     )
 
 
@@ -220,13 +225,16 @@ async def convert(
     parsed, url = await _parse(request, url)
     cache: Cache = request.app.state.cache
     adapters = request.app.state.adapters
+    metrics = getattr(request.app.state, "metrics", None)
     cache_key = Cache.convert_key(adapters.keys(), parsed.service, parsed.type, parsed.id)
 
     cached = await _cached(cache, cache_key)
+    if metrics:
+        metrics.observe_cache(cached is not None)
     if cached is not None:
         source_model, targets_dict, cache_info = cached
     else:
-        outcome = await Pipeline(adapters).convert(parsed)
+        outcome = await Pipeline(adapters, metrics=metrics).convert(parsed)
         source_model = _source_model(outcome.source, outcome.preview_url)
         targets_dict = {sid: _target_model(t) for sid, t in outcome.targets.items()}
         await _store(cache, cache_key, source_model, targets_dict)

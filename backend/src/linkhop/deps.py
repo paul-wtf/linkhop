@@ -35,6 +35,7 @@ def build_adapter_map(settings: Settings, http: httpx.AsyncClient) -> dict[str, 
             client=http,
             client_id=settings.tidal_client_id,
             client_secret=settings.tidal_client_secret,
+            country=settings.tidal_country,
         )
     if settings.enable_youtube_music:
         # Auth-frei, kein Credential-Check. YTMusic() initialisiert nur lokale

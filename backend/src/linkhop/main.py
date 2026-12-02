@@ -15,12 +15,16 @@ from linkhop.db import make_engine, make_session_factory
 from linkhop.deps import build_adapter_map
 from linkhop.errors import install_error_handlers
 from linkhop.logging import configure_logging
+from linkhop.metrics import MetricsRegistry
 from linkhop.ratelimit import RateLimiter
+from linkhop.routes import batch as batch_route
 from linkhop.routes import convert as convert_route
 from linkhop.routes import discord as discord_route
 from linkhop.routes import health as health_route
 from linkhop.routes import match as match_route
+from linkhop.routes import metrics as metrics_route
 from linkhop.routes import opensearch as opensearch_route
+from linkhop.routes import playlist as playlist_route
 from linkhop.routes import redirect as redirect_route
 from linkhop.routes import search as search_route
 from linkhop.routes import services as services_route
@@ -74,16 +78,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.metrics = MetricsRegistry()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allow_origins,
-        allow_methods=["GET"],
-        allow_headers=["X-API-Key"],
+        allow_methods=["GET", "POST"],
+        allow_headers=["X-API-Key", "Content-Type"],
+        expose_headers=["X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After"],
     )
     install_error_handlers(app)
     app.include_router(health_route.router)
+    app.include_router(metrics_route.router)
     app.include_router(services_route.router)
     app.include_router(convert_route.router)
+    app.include_router(batch_route.router)
+    app.include_router(playlist_route.router)
     app.include_router(match_route.router)
     app.include_router(share_route.router)
     app.include_router(opensearch_route.router)
