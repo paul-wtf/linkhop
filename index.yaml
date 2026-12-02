@@ -2,6 +2,21 @@ apiVersion: v1
 entries:
   linkhop:
   - apiVersion: v2
+    appVersion: 0.4.0
+    created: "2026-12-02T06:22:42.405092672Z"
+    dependencies:
+    - condition: redis.enabled
+      name: redis
+      repository: https://charts.bitnami.com/bitnami
+      version: ~20.x
+    description: Music-link converter across streaming services
+    digest: 6e22bdb142fdbc4219719c8b0d124116c60fdbddbb6d46be5ba1d745f982d80e
+    name: linkhop
+    type: application
+    urls:
+    - https://github.com/paul-wtf/linkhop/releases/download/linkhop-0.4.0/linkhop-0.4.0.tgz
+    version: 0.4.0
+  - apiVersion: v2
     appVersion: 0.3.2
     created: "2026-11-17T09:56:37.661603288Z"
     dependencies:
@@ -196,4 +211,4 @@ entries:
     urls:
     - https://github.com/SpotifyNutzeer/linkhop/releases/download/linkhop-0.1.0/linkhop-0.1.0.tgz
     version: 0.1.0
-generated: "2026-11-17T09:56:37.661706581Z"
+generated: "2026-12-02T06:22:42.405163187Z"
