@@ -5,8 +5,11 @@ from ytmusicapi import YTMusic
 
 from linkhop.adapters import (
     AppleMusicAdapter,
+    BandcampAdapter,
     DeezerAdapter,
+    QobuzAdapter,
     ServiceAdapter,
+    SoundCloudAdapter,
     SpotifyAdapter,
     TidalAdapter,
     YouTubeMusicAdapter,
@@ -42,4 +45,12 @@ def build_adapter_map(settings: Settings, http: httpx.AsyncClient) -> dict[str, 
         adapters["apple_music"] = AppleMusicAdapter(
             client=http, storefront=settings.apple_music_storefront
         )
+    if settings.enable_bandcamp:
+        adapters["bandcamp"] = BandcampAdapter(client=http)
+    if settings.enable_soundcloud:
+        adapters["soundcloud"] = SoundCloudAdapter(
+            client=http, client_id=settings.soundcloud_client_id
+        )
+    if settings.enable_qobuz and settings.qobuz_app_id:
+        adapters["qobuz"] = QobuzAdapter(client=http, app_id=settings.qobuz_app_id)
     return adapters

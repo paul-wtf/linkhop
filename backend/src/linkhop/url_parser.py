@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Literal
 from urllib.parse import parse_qs, urlparse
 
 
@@ -36,6 +37,37 @@ _YTM_BROWSE_PATH = re.compile(r"^/browse/(MPREb_[A-Za-z0-9_-]+)/?$")
 # Ein ?i=<trackId> auf Album-URLs verweist auf einen einzelnen Track.
 _APPLE_PATH = re.compile(r"^(?:/[a-z]{2})?/(song|album|artist)/(?:[^/]+/)?(?:id)?(\d+)/?$")
 
+_BANDCAMP_HOST = re.compile(r"^([a-z0-9-]+)\.bandcamp\.com$")
+_BANDCAMP_ITEM_PATH = re.compile(r"^/(track|album)/([A-Za-z0-9_-]+)/?$")
+
+_SC_RESERVED = frozenset({
+    "discover", "stream", "search", "charts", "you", "upload", "pro", "go",
+    "stations", "pages", "terms-of-use", "imprint", "signin", "signup",
+})
+_SC_SEGMENT = re.compile(r"^[A-Za-z0-9_-]+$")
+
+_QOBUZ_OPEN_PATH = re.compile(r"^/(track|album|artist)/([A-Za-z0-9]+)/?$")
+_QOBUZ_WEB_PATH = re.compile(
+    r"^(?:/[a-z]{2}-[a-z]{2})?/(album|track|interpreter)/(?:[^/]+/)?([A-Za-z0-9]+)/?$"
+)
+
+_ISRC_RE = re.compile(r"^(?:isrc:)?([A-Z]{2}[A-Z0-9]{3}\d{7})$", re.IGNORECASE)
+_UPC_RE = re.compile(r"^(?:upc:|ean:)?(\d{12,13})$", re.IGNORECASE)
+
+
+def parse_identifier(raw: str) -> tuple[Literal["isrc", "upc"], str] | None:
+    cleaned = raw.strip()
+    if not cleaned or "://" in cleaned or " " in cleaned:
+        return None
+    compact = cleaned.replace("-", "")
+    m = _ISRC_RE.match(compact)
+    if m:
+        return ("isrc", m.group(1).upper())
+    m = _UPC_RE.match(compact)
+    if m:
+        return ("upc", m.group(1))
+    return None
+
 
 def parse(url: str) -> ParsedUrl:
     if not url:
@@ -59,7 +91,7 @@ def parse(url: str) -> ParsedUrl:
     if parsed.scheme not in {"http", "https"}:
         raise UnsupportedUrlError(f"unsupported scheme: {parsed.scheme}")
 
-    host = parsed.hostname or ""
+    host = (parsed.hostname or "").lower()
     path = parsed.path or "/"
 
     if host in {"open.spotify.com", "spotify.com"}:
@@ -118,5 +150,34 @@ def parse(url: str) -> ParsedUrl:
                     return ParsedUrl("apple_music", "track", track_id)
                 return ParsedUrl("apple_music", "album", id_)
             return ParsedUrl("apple_music", "artist", id_)
+
+    elif host in {"soundcloud.com", "www.soundcloud.com", "m.soundcloud.com"}:
+        segs = [s for s in path.split("/") if s]
+        if segs and segs[0].lower() not in _SC_RESERVED and all(_SC_SEGMENT.match(s) for s in segs):
+            if len(segs) == 1:
+                return ParsedUrl("soundcloud", "artist", segs[0])
+            if len(segs) == 2 and segs[1] != "sets":
+                return ParsedUrl("soundcloud", "track", f"{segs[0]}/{segs[1]}")
+            if len(segs) == 3 and segs[1] == "sets":
+                return ParsedUrl("soundcloud", "album", f"{segs[0]}/sets/{segs[2]}")
+
+    elif (bm := _BANDCAMP_HOST.match(host)) and bm.group(1) not in {"www", "daily", "f4"}:
+        sub = bm.group(1)
+        if path in {"", "/"} or path.rstrip("/") == "/music":
+            return ParsedUrl("bandcamp", "artist", sub)
+        m = _BANDCAMP_ITEM_PATH.match(path)
+        if m:
+            return ParsedUrl("bandcamp", m.group(1), f"{sub}/{m.group(1)}/{m.group(2)}")
+
+    elif host in {"open.qobuz.com", "play.qobuz.com"}:
+        m = _QOBUZ_OPEN_PATH.match(path)
+        if m:
+            return ParsedUrl("qobuz", m.group(1), m.group(2))
+
+    elif host in {"www.qobuz.com", "qobuz.com"}:
+        m = _QOBUZ_WEB_PATH.match(path)
+        if m:
+            kind = "artist" if m.group(1) == "interpreter" else m.group(1)
+            return ParsedUrl("qobuz", kind, m.group(2))
 
     raise UnsupportedUrlError(f"no matching service for host: {host}")

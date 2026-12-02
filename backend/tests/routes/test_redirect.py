@@ -192,3 +192,32 @@ def test_share_service_404_for_unknown_share_or_service(redirect_app):
     resp_svc = client.get("/c/missing/bogus", follow_redirects=False)
     assert resp_svc.status_code == 404
     assert resp_svc.json()["error"]["code"] == "unknown_service"
+
+
+def test_match_redirect_jumps_to_share_card_and_falls_back_to_search(redirect_app):
+    client = TestClient(redirect_app)
+    resp = client.get(
+        "/match",
+        params={"type": "track", "artist": "Kavinsky", "title": "Nightcall"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 302
+    assert resp.headers["location"].startswith("/c/")
+
+    fallback = client.get(
+        "/match",
+        params={"type": "track", "artist": "Nobody", "title": "Nonexistent Track"},
+        follow_redirects=False,
+    )
+    assert fallback.status_code == 302
+    assert fallback.headers["location"].startswith("/?q=")
+
+
+def test_convert_accepts_raw_isrc(redirect_app):
+    client = TestClient(redirect_app)
+    # Give spotify a resolve result so converting the resolved spotify URL succeeds.
+    sp = redirect_app.state.adapters["spotify"]
+    sp._resolve_value = redirect_app.state.adapters["tidal"]._resolve_value
+    resp = client.get("/api/v1/convert", params={"url": "FR6V81200001"})
+    assert resp.status_code == 200
+    assert resp.json()["source"]["title"] == "Nightcall"

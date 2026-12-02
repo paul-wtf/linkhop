@@ -26,6 +26,23 @@
   const feedback = createCopyFeedback();
   const { copied, copyFailed } = feedback;
 
+  let pickedIndex = $state(0);
+  let menuOpen = $state(false);
+
+  $effect(() => {
+    void result;
+    pickedIndex = 0;
+    menuOpen = false;
+  });
+
+  let candidates = $derived.by(() => {
+    if (!result) return [];
+    const alts = result.alternatives ?? [];
+    return [result, ...alts];
+  });
+
+  let activeResult = $derived(candidates[pickedIndex] ?? result);
+
   async function copy() {
     if (!linkUrl) return;
     await feedback.copy(linkUrl);
@@ -34,12 +51,16 @@
   onDestroy(() => feedback.destroy());
 
   let matched = $derived(
-    result?.status === 'ok_low' && result.title
-      ? [result.title, result.artists?.join(', ')].filter(Boolean).join(' · ')
+    activeResult?.status === 'ok_low' && activeResult.title
+      ? [activeResult.title, activeResult.artists?.join(', ')].filter(Boolean).join(' · ')
       : null
   );
-  let linkUrl =
-    $derived((result?.status === 'ok' || result?.status === 'ok_low') ? result.url ?? null : null);
+  let linkUrl = $derived(
+    activeResult?.status === 'ok' || activeResult?.status === 'ok_low'
+      ? (activeResult.url ?? null)
+      : null
+  );
+  let hasAlternatives = $derived((result?.alternatives?.length ?? 0) > 0);
 </script>
 
 <div
@@ -58,13 +79,13 @@
     {#if isPreferred}
       <span class="badge source-badge">{$t('badge_mine')}</span>
     {/if}
-    {#if result?.status === 'ok_low'}
+    {#if activeResult?.status === 'ok_low'}
       <span class="badge warn-badge" title={$t('match_inexact')}>~match</span>
     {/if}
   </div>
 
   <div class="body" class:arrived={result !== null}>
-    {#if !result}
+    {#if !activeResult}
       <span class="waiting" aria-hidden="true"></span>
     {:else if linkUrl}
       <div class="target">
@@ -73,6 +94,39 @@
         </a>
         {#if matched}
           <span class="matched" title={$t('matched_title')}>{matched}</span>
+        {/if}
+        {#if hasAlternatives}
+          <button
+            type="button"
+            class="alt-toggle"
+            aria-expanded={menuOpen}
+            onclick={() => (menuOpen = !menuOpen)}
+          >
+            {$t('other_matches')} ({candidates.length})
+          </button>
+          {#if menuOpen}
+            <div class="alt-menu" role="menu">
+              {#each candidates as cand, ci (cand.url ?? ci)}
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={ci === pickedIndex}
+                  class:selected={ci === pickedIndex}
+                  onclick={() => {
+                    pickedIndex = ci;
+                    menuOpen = false;
+                  }}
+                >
+                  <span class="alt-title">
+                    {[cand.title, cand.artists?.join(', ')].filter(Boolean).join(' · ') || cand.url}
+                  </span>
+                  {#if cand.confidence != null}
+                    <span class="alt-score">{Math.round(cand.confidence * 100)}%</span>
+                  {/if}
+                </button>
+              {/each}
+            </div>
+          {/if}
         {/if}
       </div>
       <button
@@ -89,10 +143,10 @@
           {$t('copy')}
         {/if}
       </button>
-    {:else if result.status === 'not_found'}
+    {:else if activeResult.status === 'not_found'}
       <span class="muted">{$t('not_found')}</span>
-    {:else if result.status === 'error'}
-      <span class="error">{$t('error')}{result.message ? `: ${result.message}` : ''}</span>
+    {:else if activeResult.status === 'error'}
+      <span class="error">{$t('error')}{activeResult.message ? `: ${activeResult.message}` : ''}</span>
     {/if}
   </div>
 </div>
@@ -132,6 +186,9 @@
   .row[data-service-id='tidal']   { --brand: #25d1da; }
   .row[data-service-id='youtube_music'] { --brand: #ff0000; }
   .row[data-service-id='apple_music'] { --brand: #fa243c; }
+  .row[data-service-id='bandcamp'] { --brand: #1da0c3; }
+  .row[data-service-id='soundcloud'] { --brand: #ff5500; }
+  .row[data-service-id='qobuz'] { --brand: #4a90e2; }
   .name {
     display: flex;
     gap: 0.4rem;
@@ -176,6 +233,59 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .alt-toggle {
+    align-self: flex-start;
+    margin-top: 0.2rem;
+    padding: 0.1rem 0.45rem;
+    border: 0;
+    border-radius: var(--r-xs);
+    background: var(--surface1);
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.72rem;
+    cursor: pointer;
+  }
+  .alt-toggle:hover { color: var(--accent-text); }
+  .alt-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    margin-top: 0.35rem;
+    padding: 0.35rem;
+    border-radius: var(--r-sm);
+    background: var(--mantle);
+  }
+  .alt-menu button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0.5rem;
+    border: 0;
+    border-radius: var(--r-xs);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.76rem;
+    text-align: left;
+    cursor: pointer;
+  }
+  .alt-menu button:hover,
+  .alt-menu button.selected {
+    background: var(--surface0);
+    color: var(--text);
+  }
+  .alt-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .alt-score {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    flex-shrink: 0;
   }
   .link {
     font-family: var(--font-mono);

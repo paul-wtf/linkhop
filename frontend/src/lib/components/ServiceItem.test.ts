@@ -119,8 +119,34 @@ describe('ServiceItem', () => {
 
   it('draws no logo for a service it does not know', () => {
     const { container } = render(ServiceItem, {
-      props: { serviceId: 'qobuz', displayName: 'Qobuz', result: { status: 'not_found' } }
+      props: { serviceId: 'unknown_service', displayName: 'Unknown', result: { status: 'not_found' } }
     });
     expect(container.querySelector('svg.service-icon')).toBeNull();
+  });
+
+  it('lets the user pick an alternative match', async () => {
+    const result: TargetResult = {
+      status: 'ok_low',
+      url: 'https://tidal/track/1',
+      confidence: 0.72,
+      title: 'Nightcall (Live)',
+      artists: ['Kavinsky'],
+      alternatives: [
+        {
+          status: 'ok_low',
+          url: 'https://tidal/track/2',
+          confidence: 0.68,
+          title: 'Nightcall (Studio)',
+          artists: ['Kavinsky']
+        }
+      ]
+    };
+    const { getByRole } = render(ServiceItem, {
+      props: { serviceId: 'tidal', displayName: 'Tidal', result }
+    });
+    expect(getByRole('link').getAttribute('href')).toBe('https://tidal/track/1');
+    await fireEvent.click(getByRole('button', { name: /andere treffer/i }));
+    await fireEvent.click(getByRole('menuitemradio', { name: /nightcall \(studio\)/i }));
+    expect(getByRole('link').getAttribute('href')).toBe('https://tidal/track/2');
   });
 });

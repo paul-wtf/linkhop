@@ -46,12 +46,18 @@ class Settings(BaseSettings):
     enable_tidal: bool = True
     enable_youtube_music: bool = True
     enable_apple_music: bool = True
+    enable_bandcamp: bool = True
+    enable_soundcloud: bool = True
+    enable_qobuz: bool = True
 
     spotify_client_id: str = ""
     spotify_client_secret: str = ""
 
     tidal_client_id: str = ""
     tidal_client_secret: str = ""
+
+    soundcloud_client_id: str = ""
+    qobuz_app_id: str = ""
 
     # Apple-Music-Storefront (Länderkatalog) für iTunes-Lookups und erzeugte Links.
     apple_music_storefront: str = "de"

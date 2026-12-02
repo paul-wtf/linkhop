@@ -49,6 +49,9 @@ async def test_all_flags_off_returns_empty(monkeypatch):
     monkeypatch.setenv("LINKHOP_ENABLE_TIDAL", "false")
     monkeypatch.setenv("LINKHOP_ENABLE_YOUTUBE_MUSIC", "false")
     monkeypatch.setenv("LINKHOP_ENABLE_APPLE_MUSIC", "false")
+    monkeypatch.setenv("LINKHOP_ENABLE_BANDCAMP", "false")
+    monkeypatch.setenv("LINKHOP_ENABLE_SOUNDCLOUD", "false")
+    monkeypatch.setenv("LINKHOP_ENABLE_QOBUZ", "false")
     s = Settings()
     async with httpx.AsyncClient() as c:
         m = build_adapter_map(s, c)

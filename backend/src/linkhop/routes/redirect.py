@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from typing import Literal
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import RedirectResponse
 
-from linkhop.errors import AppError
+from linkhop.errors import AppError, SourceNotFoundError
 from linkhop.middleware import enforce_rate_limit
 from linkhop.models.api import ConvertResponse
 from linkhop.models.domain import ContentType
@@ -100,3 +101,31 @@ async def open_share_service(
     if dest is not None:
         return RedirectResponse(url=dest, status_code=302)
     return RedirectResponse(url=f"/c/{short_id}", status_code=302)
+
+
+@router.get("/match", include_in_schema=False)
+async def match_redirect(
+    request: Request,
+    type: Literal["track", "album", "artist"] = Query("track"),
+    title: str | None = Query(None, min_length=1, max_length=200),
+    artist: str | None = Query(None, min_length=1, max_length=200),
+    album: str | None = Query(None, max_length=200),
+    _rl=Depends(enforce_rate_limit),
+) -> RedirectResponse:
+    try:
+        source_url = await resolve_metadata_url(
+            request,
+            content_type=ContentType(type),
+            title=title,
+            artist=artist,
+            album=album,
+        )
+        conversion = await convert_view(request, url=source_url, targets=None, share=True)
+    except SourceNotFoundError:
+        query = " ".join(part.strip() for part in (artist or "", title or "") if part.strip())
+        dest = f"/?{urlencode({'q': query})}" if query else "/"
+        return RedirectResponse(url=dest, status_code=302)
+
+    if conversion.share is not None:
+        return RedirectResponse(url=f"/c/{conversion.share.id}", status_code=302)
+    return RedirectResponse(url=f"/?{urlencode({'url': conversion.source.url})}", status_code=302)

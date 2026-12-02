@@ -24,6 +24,7 @@ class TargetOutcome:
     title: str | None = None
     artists: tuple[str, ...] | None = None
     preview_url: str | None = None
+    alternatives: tuple[TargetOutcome, ...] = ()
 
 
 @dataclass(slots=True)
@@ -105,26 +106,53 @@ class Pipeline:
                 preview_url=id_best.preview_url,
             )
 
-        best: SearchHit | None = None
-        best_meta: ResolvedContent | None = None
-        best_score = 0.0
         resolved = await asyncio.gather(*(self._resolve_hit(service_id, h, type_) for h in hits))
+        scored: list[tuple[float, SearchHit, ResolvedContent]] = []
         for h, full in zip(hits, resolved, strict=True):
             if full is None:
                 continue
             score = score_candidate(source, full, match="metadata")
-            if score > best_score:
-                best, best_meta, best_score = h, full, score
+            scored.append((score, h, full))
 
-        status = threshold_status(best_score)
-        if status == "not_found" or best is None or best_meta is None:
+        scored.sort(key=lambda item: item[0], reverse=True)
+        if not scored:
             return TargetOutcome(status="not_found")
+
+        best_score, best, best_meta = scored[0]
+        status = threshold_status(best_score)
+        if status == "not_found":
+            return TargetOutcome(status="not_found")
+
+        seen_urls = {best.url}
+        alternatives: list[TargetOutcome] = []
+        for alt_score, alt_hit, alt_meta in scored[1:]:
+            if alt_hit.url in seen_urls:
+                continue
+            alt_status = threshold_status(alt_score)
+            if alt_status == "not_found":
+                continue
+            seen_urls.add(alt_hit.url)
+            alternatives.append(
+                TargetOutcome(
+                    status=alt_status,
+                    url=alt_hit.url,
+                    confidence=round(alt_score, 3),
+                    match="metadata",
+                    title=alt_meta.title,
+                    artists=alt_meta.artists,
+                    preview_url=alt_hit.preview_url or alt_meta.preview_url,
+                )
+            )
+            if len(alternatives) >= 2:
+                break
+
         # "ok" or "ok_low" — preserve the bucket so the UI can show a "~match" badge.
         return TargetOutcome(
             status=status, url=best.url,
             confidence=round(best_score, 3), match="metadata",
             title=best_meta.title, artists=best_meta.artists,
             preview_url=best.preview_url or best_meta.preview_url,
+            alternatives=tuple(alternatives),
         )
 
     async def _resolve_hit(

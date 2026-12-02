@@ -31,6 +31,10 @@ class TargetResult(BaseModel):
     message: str | None = None
     title: str | None = None
     artists: list[str] | None = None
+    alternatives: list[TargetResult] | None = None
+
+
+TargetResult.model_rebuild()
 
 
 class ShareInfo(BaseModel):
