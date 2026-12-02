@@ -22,6 +22,6 @@ async def opensearch(request: Request) -> Response:
     # only learns its public origin from the request.
     origin = f"{request.url.scheme}://{request.headers.get('host', '')}"
     return Response(
-        content=_TEMPLATE.format(template=quoteattr(f"{origin}/?url={{searchTerms}}")),
+        content=_TEMPLATE.format(template=quoteattr(f"{origin}/?q={{searchTerms}}")),
         media_type="application/opensearchdescription+xml",
     )

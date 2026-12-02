@@ -133,3 +133,53 @@ def test_score_candidate_artist_perfect_match_reaches_one():
     src = make_artist("Kavinsky")
     cand = make_artist("Kavinsky")
     assert score_candidate(src, cand, match="metadata") == 1.0
+
+
+def test_feat_and_remaster_tags_do_not_penalize_matches():
+    assert title_similarity("Nightcall (feat. Lovefoxxx)", "Nightcall") == 1.0
+    assert title_similarity("Nightcall [ft. Lovefoxxx]", "Nightcall") == 1.0
+    assert title_similarity("Nightcall feat. Lovefoxxx", "Nightcall") == 1.0
+    assert title_similarity("Nightcall (2011 Remaster)", "Nightcall") == 1.0
+    assert title_similarity("Nightcall - Remastered 2020", "Nightcall") == 1.0
+
+    src = make_meta(title="Nightcall (feat. Lovefoxxx)", artists=("Kavinsky",))
+    cand_split = make_meta(title="Nightcall", artists=("Kavinsky", "Lovefoxxx"))
+    cand_primary = make_meta(title="Nightcall", artists=("Kavinsky",))
+    assert score_candidate(src, cand_split, match="metadata") == 1.0
+    assert score_candidate(src, cand_primary, match="metadata") == 1.0
+
+
+def test_version_qualifier_mismatch_never_scores_ok():
+    studio = make_meta(title="Nightcall", artists=("Kavinsky",), duration_ms=257000)
+    for variant in (
+        "Nightcall (Live)",
+        "Nightcall - Acoustic Version",
+        "Nightcall (Club Remix)",
+        "Nightcall [Instrumental]",
+        "Nightcall (Sped Up)",
+        "Nightcall (Slowed + Reverb)",
+    ):
+        cand = make_meta(title=variant, artists=("Kavinsky",), duration_ms=257000)
+        score = score_candidate(studio, cand, match="metadata")
+        assert threshold_status(score) != "ok", f"{variant} scored {score}"
+
+
+def test_karaoke_cover_by_other_artist_is_rejected():
+    studio = make_meta(title="Nightcall", artists=("Kavinsky",), duration_ms=257000)
+    cover = make_meta(
+        title="Nightcall (Karaoke Version)", artists=("Karaoke Stars",), duration_ms=257000
+    )
+    score = score_candidate(studio, cover, match="metadata")
+    assert threshold_status(score) == "not_found"
+
+
+def test_matching_qualifiers_score_high():
+    a = make_meta(title="Nightcall (Live)", artists=("Kavinsky",))
+    b = make_meta(title="Nightcall - Live at Brixton", artists=("Kavinsky",))
+    assert title_similarity(a.title, b.title) == 1.0
+    assert score_candidate(a, b, match="metadata") == 1.0
+
+
+def test_title_that_is_itself_a_qualifier_word_still_matches():
+    assert title_similarity("Live", "Live") == 1.0
+    assert title_similarity("(Remix)", "Remix") == 1.0

@@ -105,7 +105,6 @@ class AppleMusicAdapter:
                 return [SearchHit(
                     service=self.service_id, id=id_, url=url, confidence=1.0, match="upc",
                 )]
-            return []
         if target_type == ContentType.ARTIST:
             # title ist bei Artists bereits der Name — artists[0] anzuhängen
             # würde ihn im Such-Term verdoppeln.

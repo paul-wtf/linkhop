@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from contextlib import AsyncExitStack, asynccontextmanager
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as package_version
 
 import httpx
 import redis.asyncio as redis
@@ -17,11 +19,20 @@ from linkhop.ratelimit import RateLimiter
 from linkhop.routes import convert as convert_route
 from linkhop.routes import discord as discord_route
 from linkhop.routes import health as health_route
+from linkhop.routes import match as match_route
 from linkhop.routes import opensearch as opensearch_route
+from linkhop.routes import redirect as redirect_route
 from linkhop.routes import search as search_route
 from linkhop.routes import services as services_route
 from linkhop.routes import share as share_route
 from linkhop.routes import share_page as share_page_route
+
+
+def _app_version() -> str:
+    try:
+        return package_version("linkhop")
+    except PackageNotFoundError:
+        return "0.0.0"
 
 
 @asynccontextmanager
@@ -58,7 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_logging(level=settings.log_level)
     app = FastAPI(
-        title="linkhop", version="0.1.0",
+        title="linkhop", version=_app_version(),
         docs_url="/api/v1/docs", openapi_url="/api/v1/openapi.json",
         lifespan=lifespan,
     )
@@ -73,10 +84,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_route.router)
     app.include_router(services_route.router)
     app.include_router(convert_route.router)
+    app.include_router(match_route.router)
     app.include_router(share_route.router)
     app.include_router(opensearch_route.router)
     app.include_router(search_route.router)
     app.include_router(discord_route.router)
+    app.include_router(redirect_route.router)
     app.include_router(share_page_route.router)
     return app
 

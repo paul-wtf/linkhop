@@ -31,6 +31,11 @@ from linkhop.url_parser import ParsedUrl, UnsupportedUrlError, parse
     ("https://music.youtube.com/channel/UC0FvDIzS3wnvBJN1DyGZv6g", "youtube_music", "artist", "UC0FvDIzS3wnvBJN1DyGZv6g"),  # noqa: E501
     ("https://music.youtube.com/watch/?v=dQw4w9WgXcQ", "youtube_music", "track", "dQw4w9WgXcQ"),
     ("https://music.youtube.com/playlist/?list=OLAK5uy_kkmbD9ZRiBSpYRrrFiEW8u17rPWLKecJk", "youtube_music", "album", "OLAK5uy_kkmbD9ZRiBSpYRrrFiEW8u17rPWLKecJk"),  # noqa: E501
+    ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "youtube_music", "track", "dQw4w9WgXcQ"),
+    ("https://youtube.com/watch?v=dQw4w9WgXcQ&t=42s", "youtube_music", "track", "dQw4w9WgXcQ"),
+    ("https://m.youtube.com/watch?v=dQw4w9WgXcQ", "youtube_music", "track", "dQw4w9WgXcQ"),
+    ("https://youtu.be/dQw4w9WgXcQ", "youtube_music", "track", "dQw4w9WgXcQ"),
+    ("https://youtu.be/dQw4w9WgXcQ?si=AbC", "youtube_music", "track", "dQw4w9WgXcQ"),
     # Apple Music: /<storefront>/<typ>/<slug>/<id>; Storefront und Slug optional.
     ("https://music.apple.com/de/song/nightcall/719245988", "apple_music", "track", "719245988"),
     ("https://music.apple.com/us/song/719245988", "apple_music", "track", "719245988"),
@@ -66,8 +71,9 @@ def test_parse_valid(url, service, type_, id_):
     "https://music.youtube.com/playlist?list=PLabc12345",   # normale Playlist, kein Album
     "https://music.youtube.com/watch",                       # kein v=-Parameter
     "https://music.youtube.com/watch?v=tooshort",            # Video-ID != 11 Zeichen
-    "https://www.youtube.com/watch?v=dQw4w9WgXcQ",           # nur music.youtube.com erlaubt
-    "https://youtu.be/dQw4w9WgXcQ",
+    "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+    "https://youtu.be/tooshort",
+    "https://youtu.be/dQw4w9WgXcQ/extra",
     "https://music.youtube.com/browse/PLsome_normal_playlist",   # kein MPREb_-Präfix
     "https://music.youtube.com/channel/XCsomethingNotUC",        # kein UC-Präfix
     "https://music.apple.com/de/playlist/pl.u-abc123",       # Playlists nicht unterstützt

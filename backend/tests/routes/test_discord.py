@@ -126,3 +126,44 @@ def test_an_unsupported_link_gets_a_plain_answer_in_the_callers_language(patched
     post(configure(patched_app), payload)
     body = json.loads(follow_up.calls.last.request.content)
     assert body["content"] == "linkhop does not know this link."
+
+
+@respx.mock
+def test_message_command_skips_non_music_urls_and_strips_angle_brackets(patched_app):  # noqa: F811
+    follow_up = respx.patch(FOLLOW_UP).respond(json={})
+    resp = post(configure(patched_app), command({
+        "type": 3, "name": "linkhop", "target_id": "m1",
+        "resolved": {"messages": {"m1": {
+            "content": "siehe https://example.com/blog und <https://tidal.com/track/1>!",
+        }}},
+    }))
+    assert resp.json() == {"type": 5}
+    embed = json.loads(follow_up.calls.last.request.content)["embeds"][0]
+    assert embed["title"] == "Nightcall · Kavinsky"
+
+
+@respx.mock
+def test_message_command_recognizes_spotify_uri(patched_app):  # noqa: F811
+    patched_app.state.adapters["spotify"] = patched_app.state.adapters["tidal"]
+    follow_up = respx.patch(FOLLOW_UP).respond(json={})
+    resp = post(configure(patched_app), command({
+        "type": 3, "name": "linkhop", "target_id": "m1",
+        "resolved": {"messages": {"m1": {
+            "content": "check https://example.com or spotify:track:6habFhsOp2NvshLv26DqMb.",
+        }}},
+    }))
+    assert resp.json() == {"type": 5}
+    embed = json.loads(follow_up.calls.last.request.content)["embeds"][0]
+    assert embed["title"] == "Nightcall · Kavinsky"
+
+
+@respx.mock
+def test_message_command_with_only_non_music_urls_reports_no_link(patched_app):  # noqa: F811
+    follow_up = respx.patch(FOLLOW_UP).respond(json={})
+    post(configure(patched_app), command({
+        "type": 3, "name": "linkhop", "target_id": "m1",
+        "resolved": {"messages": {"m1": {"content": "nur https://example.com/blog"}}},
+    }))
+    body = json.loads(follow_up.calls.last.request.content)
+    assert "embeds" not in body
+    assert body["content"] == "In dieser Nachricht steht kein Musik-Link."

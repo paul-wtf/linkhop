@@ -18,4 +18,4 @@ def test_opensearch_description_points_at_the_requesting_host():
     url = root.find("os:Url", NS)
     assert url is not None
     assert url.get("type") == "text/html"
-    assert url.get("template") == "http://linkhop.example/?url={searchTerms}"
+    assert url.get("template") == "http://linkhop.example/?q={searchTerms}"

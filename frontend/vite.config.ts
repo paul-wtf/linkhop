@@ -33,7 +33,8 @@ export default defineConfig({
     // betroffen.
     fs: { strict: false },
     proxy: {
-      '/api': 'http://127.0.0.1:8080'
+      '/api': 'http://127.0.0.1:8080',
+      '/go': 'http://127.0.0.1:8080'
     }
   },
   test: {

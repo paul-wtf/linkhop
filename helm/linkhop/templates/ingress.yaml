@@ -30,6 +30,13 @@ spec:
                 name: {{ include "linkhop.fullname" . }}-backend
                 port:
                   number: 8080
+          - path: /go/
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "linkhop.fullname" . }}-backend
+                port:
+                  number: 8080
           {{- if .Values.config.sharePreviews }}
           - path: /c/
             pathType: Prefix

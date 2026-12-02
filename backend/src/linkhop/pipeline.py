@@ -108,8 +108,8 @@ class Pipeline:
         best: SearchHit | None = None
         best_meta: ResolvedContent | None = None
         best_score = 0.0
-        for h in hits:
-            full = await self._resolve_hit(service_id, h, type_)
+        resolved = await asyncio.gather(*(self._resolve_hit(service_id, h, type_) for h in hits))
+        for h, full in zip(hits, resolved, strict=True):
             if full is None:
                 continue
             score = score_candidate(source, full, match="metadata")

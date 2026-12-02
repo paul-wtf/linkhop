@@ -365,15 +365,54 @@ async def test_search_artist_uses_searchresults(adapter: TidalAdapter):
 
 @respx.mock
 async def test_search_track_empty_result_returns_empty_list(adapter: TidalAdapter):
-    # ISRC nicht im Tidal-Katalog → leere Ergebnisliste, kein Crash.
     respx.post("https://auth.tidal.com/v1/oauth2/token").respond(
         json=fix("tidal_token.json")
     )
     respx.get("https://openapi.tidal.com/v2/tracks").respond(
         json={"data": [], "links": {"self": "/tracks"}}
     )
+    respx.get(
+        "https://openapi.tidal.com/v2/searchResults/Kavinsky%20Nightcall/relationships/tracks"
+    ).respond(json={"data": [], "included": [], "links": {"self": "/searchResults"}})
     hits = await adapter.search(_META_TRACK_WITH_ISRC, ContentType.TRACK)
     assert hits == []
+
+
+@respx.mock
+async def test_search_isrc_miss_falls_back_to_metadata(adapter: TidalAdapter):
+    respx.post("https://auth.tidal.com/v1/oauth2/token").respond(
+        json=fix("tidal_token.json")
+    )
+    isrc_route = respx.get("https://openapi.tidal.com/v2/tracks").respond(
+        json={"data": [], "links": {"self": "/tracks"}}
+    )
+    meta_route = respx.get(
+        "https://openapi.tidal.com/v2/searchResults/Kavinsky%20Nightcall/relationships/tracks"
+    ).respond(json=fix("tidal_search_metadata.json"))
+    hits = await adapter.search(_META_TRACK_WITH_ISRC, ContentType.TRACK)
+    assert len(hits) == 3
+    assert all(h.match == "metadata" for h in hits)
+    assert isrc_route.call_count == 1
+    assert meta_route.call_count == 1
+
+
+@respx.mock
+async def test_search_upc_miss_falls_back_to_metadata(adapter: TidalAdapter):
+    respx.post("https://auth.tidal.com/v1/oauth2/token").respond(
+        json=fix("tidal_token.json")
+    )
+    upc_route = respx.get("https://openapi.tidal.com/v2/albums").respond(
+        json={"data": [], "links": {"self": "/albums"}}
+    )
+    meta_route = respx.get(
+        "https://openapi.tidal.com/v2/searchResults/Kavinsky%20OutRun/relationships/albums"
+    ).respond(json={"data": [{"id": "17927863", "type": "albums"}], "included": []})
+    hits = await adapter.search(_META_ALBUM_WITH_UPC, ContentType.ALBUM)
+    assert len(hits) == 1
+    assert hits[0].match == "metadata"
+    assert hits[0].id == "17927863"
+    assert upc_route.call_count == 1
+    assert meta_route.call_count == 1
 
 
 @respx.mock
