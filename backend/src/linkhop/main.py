@@ -89,8 +89,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(opensearch_route.router)
     app.include_router(search_route.router)
     app.include_router(discord_route.router)
-    app.include_router(redirect_route.router)
     app.include_router(share_page_route.router)
+    app.include_router(redirect_route.router)
     return app
 
 

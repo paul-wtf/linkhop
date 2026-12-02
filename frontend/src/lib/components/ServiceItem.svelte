@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import type { TargetResult } from '#lib/api/types.ts';
+  import { toDeepLink } from '#lib/deepLinks.ts';
   import { t } from '#lib/i18n.ts';
   import { createCopyFeedback } from '#lib/stores/copyFeedback.ts';
+  import { useDeepLinks } from '#lib/stores/preferences.ts';
   import ServiceIcon from './ServiceIcon.svelte';
 
   interface Props {
@@ -60,6 +62,7 @@
       ? (activeResult.url ?? null)
       : null
   );
+  let hrefUrl = $derived(linkUrl ? ($useDeepLinks ? toDeepLink(serviceId, linkUrl) : linkUrl) : null);
   let hasAlternatives = $derived((result?.alternatives?.length ?? 0) > 0);
 </script>
 
@@ -87,9 +90,9 @@
   <div class="body" class:arrived={result !== null}>
     {#if !activeResult}
       <span class="waiting" aria-hidden="true"></span>
-    {:else if linkUrl}
+    {:else if linkUrl && hrefUrl}
       <div class="target">
-        <a class="link" href={linkUrl} target="_blank" rel="noopener noreferrer">
+        <a class="link" href={hrefUrl} target="_blank" rel="noopener noreferrer">
           {linkUrl}
         </a>
         {#if matched}

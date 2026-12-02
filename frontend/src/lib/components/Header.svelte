@@ -1,15 +1,17 @@
 <script lang="ts">
+  import { t } from '#lib/i18n.ts';
   import Preferences from './Preferences.svelte';
   import ThemeToggle from './ThemeToggle.svelte';
 </script>
 
 <header class="hdr">
   <div class="shell">
-    <span class="brand">
+    <a class="brand" href="/">
       <span class="mark" aria-hidden="true">◐</span>
       <span class="word">link<em>hop</em>.</span>
-    </span>
+    </a>
     <div class="actions">
+      <a class="setup-link" href="/setup">{$t('setup')}</a>
       <Preferences />
       <ThemeToggle />
     </div>
@@ -43,13 +45,27 @@
   }
   .actions {
     display: flex;
+    align-items: center;
     gap: 0.5rem;
+  }
+  .setup-link {
+    padding: 0.35rem 0.65rem;
+    border-radius: var(--r-md);
+    color: var(--text-muted);
+    font-size: 0.84rem;
+    text-decoration: none;
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  }
+  .setup-link:hover {
+    background: var(--surface0);
+    color: var(--text);
   }
   .brand {
     display: inline-flex;
     align-items: baseline;
     gap: 0.5rem;
     color: var(--text);
+    text-decoration: none;
     font-family: var(--font-display);
     font-weight: 700;
     font-size: 1.15rem;

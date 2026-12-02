@@ -1,9 +1,36 @@
 <script lang="ts">
   import { localePref, t, type LocalePref } from '#lib/i18n.ts';
-  import { autoOpen, preferredService } from '#lib/stores/preferences.ts';
+  import {
+    autoOpen,
+    hiddenServices,
+    preferredService,
+    serviceOrder,
+    useDeepLinks
+  } from '#lib/stores/preferences.ts';
   import { services } from '#lib/stores/services.ts';
 
   let open = $state(false);
+
+  let orderedServices = $derived.by(() => {
+    const all = Object.values($services);
+    const rank = new Map($serviceOrder.map((id, i) => [id, i]));
+    return [...all].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999));
+  });
+
+  function toggleHidden(id: string) {
+    hiddenServices.update((cur) =>
+      cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
+    );
+  }
+
+  function moveService(id: string, delta: -1 | 1) {
+    const ids = orderedServices.map((s) => s.id);
+    const i = ids.indexOf(id);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    serviceOrder.set(ids);
+  }
 
   function onFocusOut(event: FocusEvent) {
     const next = event.relatedTarget as Node | null;
@@ -57,6 +84,10 @@
         <input type="checkbox" bind:checked={$autoOpen} disabled={!$preferredService} />
         <span>{$t('auto_open')}</span>
       </label>
+      <label class="check">
+        <input type="checkbox" bind:checked={$useDeepLinks} />
+        <span>{$t('deep_links')}</span>
+      </label>
       <label class="field">
         <span>{$t('language')}</span>
         <select value={$localePref} onchange={onLanguageChange}>
@@ -65,6 +96,39 @@
           <option value="en">English</option>
         </select>
       </label>
+      {#if orderedServices.length > 0}
+        <div class="field">
+          <span>{$t('services_order')}</span>
+          <ul class="svc-list">
+            {#each orderedServices as svc, idx (svc.id)}
+              <li>
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    checked={!$hiddenServices.includes(svc.id)}
+                    onchange={() => toggleHidden(svc.id)}
+                  />
+                  <span>{svc.name}</span>
+                </label>
+                <span class="arrows">
+                  <button
+                    type="button"
+                    aria-label={`${svc.name}: ${$t('move_up')}`}
+                    disabled={idx === 0}
+                    onclick={() => moveService(svc.id, -1)}
+                  >↑</button>
+                  <button
+                    type="button"
+                    aria-label={`${svc.name}: ${$t('move_down')}`}
+                    disabled={idx === orderedServices.length - 1}
+                    onclick={() => moveService(svc.id, 1)}
+                  >↓</button>
+                </span>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
     </div>
   {/if}
 </div>
@@ -131,4 +195,35 @@
   }
   .check.is-disabled { color: var(--text-dim); }
   input[type='checkbox'] { accent-color: var(--accent-text); }
+  .svc-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+  .svc-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+  }
+  .arrows {
+    display: inline-flex;
+    gap: 0.2rem;
+  }
+  .arrows button {
+    border: 0;
+    border-radius: var(--r-xs);
+    background: var(--surface0);
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.75rem;
+    padding: 0.1rem 0.35rem;
+    cursor: pointer;
+  }
+  .arrows button:disabled { opacity: 0.35; cursor: default; }
+  .arrows button:not(:disabled):hover { background: var(--surface1); color: var(--text); }
 </style>

@@ -14,7 +14,7 @@ from linkhop.models.api import ConvertResponse
 from linkhop.routes.convert import convert as convert_view
 from linkhop.routes.services import service_name
 from linkhop.short_links import is_short_link
-from linkhop.url_parser import UnsupportedUrlError, parse
+from linkhop.url_parser import UnsupportedUrlError, parse, parse_identifier
 
 router = APIRouter(prefix="/api/v1/discord", tags=["discord"])
 log = logging.getLogger(__name__)
@@ -32,6 +32,7 @@ _EVERYWHERE = {
 _ACCENT = 0x89B4FA
 _LINK = re.compile(r"(?:https?://|spotify:)\S+")
 _TRAILING_PUNCT = ">).,!?\"'"
+_SEARCHABLE = ("deezer", "apple_music")
 
 _TEXTS = {
     "de": {
@@ -39,12 +40,14 @@ _TEXTS = {
         "unsupported": "linkhop kennt diesen Link nicht.",
         "not_found": "Zu diesem Link wurde nichts gefunden.",
         "failed": "Die Konvertierung ist fehlgeschlagen.",
+        "share_button": "Alle Dienste",
     },
     "en": {
         "no_link": "There is no music link in this message.",
         "unsupported": "linkhop does not know this link.",
         "not_found": "Nothing was found for this link.",
         "failed": "The conversion failed.",
+        "share_button": "All services",
     },
 }
 
@@ -52,12 +55,16 @@ COMMANDS: list[dict[str, Any]] = [
     {
         "type": 1,
         "name": "linkhop",
-        "description": "Find a music link on the other streaming services",
-        "description_localizations": {"de": "Einen Musik-Link bei den anderen Diensten finden"},
+        "description": "Find a music link or search query on the other streaming services",
+        "description_localizations": {
+            "de": "Einen Musik-Link oder Suchbegriff bei den anderen Diensten finden"
+        },
         "options": [{
             "type": 3, "name": "link", "required": True,
-            "description": "Link to a track, album or artist",
-            "description_localizations": {"de": "Link zu einem Titel, Album oder Künstler"},
+            "description": "Music link, ISRC/UPC, or search query",
+            "description_localizations": {
+                "de": "Musik-Link, ISRC/UPC oder Suchbegriff"
+            },
         }],
         **_EVERYWHERE,
     },
@@ -75,13 +82,17 @@ def _verify(public_key_hex: str, signature_hex: str, timestamp: str, body: bytes
 
 
 def _is_music_link(url: str) -> bool:
-    if is_short_link(url):
+    if is_short_link(url) or parse_identifier(url) is not None:
         return True
     try:
         parse(url)
     except UnsupportedUrlError:
         return False
     return True
+
+
+def _looks_like_url(text: str) -> bool:
+    return text.startswith(("http://", "https://", "spotify:"))
 
 
 def _link_of(data: dict[str, Any]) -> str | None:
@@ -105,7 +116,7 @@ def _embed(conversion: ConvertResponse) -> dict[str, Any]:
             lines.append(f"[{service_name(sid)}]({target.url}){hint}")
     embed: dict[str, Any] = {
         "title": " · ".join(filter(None, [source.title, ", ".join(source.artists)])),
-        "url": source.url,
+        "url": conversion.share.url if conversion.share else source.url,
         "description": "\n".join(lines),
         "color": _ACCENT,
     }
@@ -114,16 +125,57 @@ def _embed(conversion: ConvertResponse) -> dict[str, Any]:
     return embed
 
 
+def _components(conversion: ConvertResponse, share_label: str) -> list[dict[str, Any]]:
+    buttons: list[dict[str, Any]] = [
+        {
+            "type": 2,
+            "style": 5,
+            "label": service_name(conversion.source.service),
+            "url": conversion.source.url,
+        }
+    ]
+    for sid, target in conversion.targets.items():
+        if target.status in {"ok", "ok_low"} and target.url:
+            label = f"{service_name(sid)} (~)" if target.status == "ok_low" else service_name(sid)
+            buttons.append({"type": 2, "style": 5, "label": label[:80], "url": target.url})
+    if conversion.share is not None:
+        buttons.append({"type": 2, "style": 5, "label": share_label, "url": conversion.share.url})
+
+    rows: list[dict[str, Any]] = []
+    for i in range(0, min(len(buttons), 25), 5):
+        rows.append({"type": 1, "components": buttons[i : i + 5]})
+    return rows
+
+
+async def _resolve_query(request: Request, query: str) -> str:
+    adapters = request.app.state.adapters
+    for sid in _SEARCHABLE:
+        adapter = adapters.get(sid)
+        if adapter is not None and hasattr(adapter, "text_search"):
+            hits = await adapter.text_search(query)
+            if hits:
+                return hits[0].url
+    raise SourceNotFoundError(f"no search match for query: {query}")
+
+
 async def _answer(request: Request, payload: dict[str, Any]) -> None:
     texts = _TEXTS["de" if payload.get("locale", "").startswith("de") else "en"]
-    link = _link_of(payload.get("data", {}))
+    raw = _link_of(payload.get("data", {}))
     message: dict[str, Any]
-    if link is None:
+    if raw is None or not raw.strip():
         message = {"content": texts["no_link"]}
     else:
+        value = raw.strip()
         try:
-            conversion = await convert_view(request, url=link, targets=None, share=False)
-            message = {"embeds": [_embed(conversion)]}
+            if _looks_like_url(value) or _is_music_link(value):
+                target_url = value
+            else:
+                target_url = await _resolve_query(request, value)
+            conversion = await convert_view(request, url=target_url, targets=None, share=True)
+            message = {
+                "embeds": [_embed(conversion)],
+                "components": _components(conversion, texts["share_button"]),
+            }
         except UnsupportedUrlError:
             message = {"content": texts["unsupported"]}
         except SourceNotFoundError:

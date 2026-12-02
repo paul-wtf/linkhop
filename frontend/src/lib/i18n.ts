@@ -63,7 +63,15 @@ const de = {
   type_artist: 'künstler',
   other_matches: 'Andere Treffer',
   copy_isrc: 'ISRC kopieren',
-  copy_upc: 'UPC kopieren'
+  copy_upc: 'UPC kopieren',
+  deep_links: 'Links in nativer App öffnen',
+  services_order: 'Dienste (sichtbar & Reihenfolge)',
+  move_up: 'Nach oben',
+  move_down: 'Nach unten',
+  copy_formatted: 'Links als Liste kopieren',
+  setup: 'Setup',
+  setup_title: 'Einrichtung & Kurzbefehle',
+  back_home: '← Zurück'
 };
 
 export type MessageKey = keyof typeof de;
@@ -128,7 +136,15 @@ const en: Record<MessageKey, string> = {
   type_artist: 'artist',
   other_matches: 'Other matches',
   copy_isrc: 'Copy ISRC',
-  copy_upc: 'Copy UPC'
+  copy_upc: 'Copy UPC',
+  deep_links: 'Open links in native app',
+  services_order: 'Services (visibility & order)',
+  move_up: 'Move up',
+  move_down: 'Move down',
+  copy_formatted: 'Copy formatted links',
+  setup: 'Setup',
+  setup_title: 'Setup & shortcuts',
+  back_home: '← Back'
 };
 
 const MESSAGES: Record<Locale, Record<MessageKey, string>> = { de, en };
