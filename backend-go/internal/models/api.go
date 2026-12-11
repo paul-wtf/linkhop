@@ -24,96 +24,134 @@ const (
 )
 
 type SourceContent struct {
-	Service     string
-	ContentType ContentType
-	ID          string
-	URL         string
-	Title       string
-	Artists     []string
-	Album       string
-	DurationMS  int
-	ISRC        string
-	UPC         string
-	Artwork     string
-	PreviewURL  string
-	AlbumURL    string
+	Service     string      `json:"service"`
+	ContentType ContentType `json:"type"`
+	ID          string      `json:"id"`
+	URL         string      `json:"url"`
+	Title       string      `json:"title"`
+	Artists     []string    `json:"artists"`
+	Album       *string     `json:"album"`
+	DurationMS  *int        `json:"duration_ms"`
+	ISRC        *string     `json:"isrc"`
+	UPC         *string     `json:"upc"`
+	Artwork     string      `json:"artwork"`
+	PreviewURL  *string     `json:"preview_url"`
+	AlbumURL    *string     `json:"album_url"`
 }
 
 type TargetResult struct {
-	Status       Status
-	URL          string
-	Confidence   float32
-	Match        MatchType
-	Message      string
-	Title        string
-	Artists      []string
-	Alternatives []TargetResult
+	Status       Status         `json:"status"`
+	URL          *string        `json:"url"`
+	Confidence   *float64       `json:"confidence"`
+	Match        *MatchType     `json:"match"`
+	Message      *string        `json:"message"`
+	Title        *string        `json:"title"`
+	Artists      []string       `json:"artists"`
+	Alternatives []TargetResult `json:"alternatives"`
 }
 
 type ShareInfo struct {
-	ID  string
-	URL string
+	ID  string `json:"id"`
+	URL string `json:"url"`
 }
 
 type CacheInfo struct {
-	Hit        bool
-	TTLSeconds int
+	Hit        bool `json:"hit"`
+	TTLSeconds int  `json:"ttl_seconds"`
 }
 
 type ConvertResponse struct {
-	Source  SourceContent
-	Targets map[string]TargetResult
-	Cache   CacheInfo
-	Share   ShareInfo
-	Opens   int
+	Source  SourceContent           `json:"source"`
+	Targets map[string]TargetResult `json:"targets"`
+	Cache   CacheInfo               `json:"cache"`
+	Share   *ShareInfo              `json:"share"`
+	Opens   *int                    `json:"opens"`
 }
 
 type SearchResult struct {
-	Service string
-	Type    ContentType
-	URL     string
-	Title   string
-	Artists []string
-	Album   string
-	Artwork string
+	Service string      `json:"service"`
+	Type    ContentType `json:"type"`
+	URL     string      `json:"url"`
+	Title   string      `json:"title"`
+	Artists []string    `json:"artists"`
+	Album   *string     `json:"album"`
+	Artwork string      `json:"artwork"`
 }
 
-type SearchResponse []SearchResult
+type SearchResponse struct {
+	Result []SearchResult `json:"result"`
+}
 
 type ServiceInfo struct {
-	ID           string
-	Name         string
-	Capabilities []ContentType
+	ID           string        `json:"id"`
+	Name         string        `json:"name"`
+	Capabilities []ContentType `json:"capabilities"`
 }
 
-type ServiceResponse []ServiceInfo
+type ServiceResponse struct {
+	Result []ServiceResponse `json:"result"`
+}
 
 type HealthResponse struct {
-	Status   HealthStatus
-	Redis    bool
-	Postgres bool
+	Status   HealthStatus `json:"status"`
+	Redis    bool         `json:"redis"`
+	Postgres bool         `json:"postgres"`
 }
 
 type ErrorBody struct {
-	Code    string
-	Message string
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }
 
 type ErrorResponse struct {
-	Error   ErrorBody
-	Message string
+	Error ErrorBody `json:"error"`
 }
 
 type BatchConvertRequest struct {
-	URLs    []string
-	Text    string
-	Targets []string
-	Share   bool
+	URLs    []string `json:"urls"`
+	Text    *string  `json:"text"`
+	Targets []string `json:"targets"`
+	Share   *bool    `json:"share"`
 }
 
 type BatchConvertItem struct {
-	URL    string
-	Status ConversionStatus
-	Result ConvertResponse
-	Error  ErrorBody
+	URL    string           `json:"url"`
+	Status ConversionStatus `json:"status"`
+	Result *ConvertResponse `json:"result"`
+	Error  *ErrorBody       `json:"error"`
+}
+
+type BatchConvertResponse struct {
+	Items     []BatchConvertItem `json:"items"`
+	Truncated bool               `json:"truncated"`
+}
+
+type PlaylistMeta struct {
+	Service     string  `json:"service"`
+	ID          string  `json:"id"`
+	URL         string  `json:"url"`
+	Title       string  `json:"title"`
+	Owner       *string `json:"owner"`
+	Artwork     string  `json:"artwork"`
+	TotalTracks int     `json:"total_tracks"`
+	Limit       int     `json:"limit"`
+	Truncated   bool    `json:"truncated"`
+}
+
+type PlaylistTrackResult struct {
+	Index      int              `json:"index"`
+	URL        string           `json:"url"`
+	Title      string           `json:"title"`
+	Artists    []string         `json:"artists"`
+	Album      *string          `json:"album"`
+	DurationMS *int             `json:"duration_ms"`
+	Artwork    string           `json:"artwork"`
+	Status     ConversionStatus `json:"status"`
+	Result     *ConvertResponse `json:"result"`
+	Error      *ErrorBody       `json:"error"`
+}
+
+type PlaylistResponse struct {
+	Playlist PlaylistMeta          `json:"playlist"`
+	Tracks   []PlaylistTrackResult `json:"tracks"`
 }

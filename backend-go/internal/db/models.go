@@ -5,26 +5,26 @@
 package db
 
 import (
-	"github.com/jackc/pgx/v5/pgtype"
+	"time"
 )
 
-type ApiKey struct {
+type APIKey struct {
 	ID                string
 	KeyPrefix         string
 	KeyHash           string
 	Note              *string
-	CreatedAt         pgtype.Timestamptz
-	RevokedAt         pgtype.Timestamptz
+	CreatedAt         time.Time
+	RevokedAt         *time.Time
 	RateLimitOverride *int32
 }
 
 type Conversion struct {
 	ShortID       string
-	SourceUrl     string
+	SourceURL     string
 	SourceService string
 	SourceType    string
 	SourceID      string
-	CreatedAt     pgtype.Timestamptz
+	CreatedAt     time.Time
 	AccessCount   int32
-	LastAccessAt  pgtype.Timestamptz
+	LastAccessAt  *time.Time
 }

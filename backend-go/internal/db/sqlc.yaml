@@ -1,7 +1,7 @@
 version: "2"
 sql:
   - engine: postgresql
-    schema: schema.sql
+    schema: migrations
     queries: queries.sql
     gen:
       go:
@@ -9,3 +9,15 @@ sql:
         out: .
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
+        rename:
+          api_key: APIKey
+          source_url: SourceURL
+        overrides:
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type:
+              import: time
+              type: Time
+              pointer: true

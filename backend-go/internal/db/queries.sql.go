@@ -9,33 +9,114 @@ import (
 	"context"
 )
 
-const getOrCreateConversion = `-- name: GetOrCreateConversion :one
-INSERT INTO conversions (short_id, source_url, source_service, source_type, source_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT ON CONSTRAINT uq_conversion_source DO UPDATE SET source_service = EXCLUDED.source_service RETURNING short_id
+const createAPIKey = `-- name: CreateAPIKey :one
+INSERT INTO api_keys (id, key_prefix, key_hash, note, rate_limit_override)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, key_prefix, key_hash, note, created_at, revoked_at, rate_limit_override
 `
 
-type GetOrCreateConversionParams struct {
-	ShortID       string
-	SourceUrl     string
+type CreateAPIKeyParams struct {
+	ID                string
+	KeyPrefix         string
+	KeyHash           string
+	Note              *string
+	RateLimitOverride *int32
+}
+
+func (q *Queries) CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (APIKey, error) {
+	row := q.db.QueryRow(ctx, createAPIKey,
+		arg.ID,
+		arg.KeyPrefix,
+		arg.KeyHash,
+		arg.Note,
+		arg.RateLimitOverride,
+	)
+	var i APIKey
+	err := row.Scan(
+		&i.ID,
+		&i.KeyPrefix,
+		&i.KeyHash,
+		&i.Note,
+		&i.CreatedAt,
+		&i.RevokedAt,
+		&i.RateLimitOverride,
+	)
+	return i, err
+}
+
+const getActiveAPIKeyByPrefix = `-- name: GetActiveAPIKeyByPrefix :one
+SELECT id, key_prefix, key_hash, note, created_at, revoked_at, rate_limit_override FROM api_keys WHERE key_prefix = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) GetActiveAPIKeyByPrefix(ctx context.Context, keyPrefix string) (APIKey, error) {
+	row := q.db.QueryRow(ctx, getActiveAPIKeyByPrefix, keyPrefix)
+	var i APIKey
+	err := row.Scan(
+		&i.ID,
+		&i.KeyPrefix,
+		&i.KeyHash,
+		&i.Note,
+		&i.CreatedAt,
+		&i.RevokedAt,
+		&i.RateLimitOverride,
+	)
+	return i, err
+}
+
+const getShortIDBySource = `-- name: GetShortIDBySource :one
+SELECT short_id FROM conversions
+WHERE source_service = $1 AND source_type = $2 AND source_id = $3
+`
+
+type GetShortIDBySourceParams struct {
 	SourceService string
 	SourceType    string
 	SourceID      string
 }
 
-func (q *Queries) GetOrCreateConversion(ctx context.Context, arg GetOrCreateConversionParams) (string, error) {
-	row := q.db.QueryRow(ctx, getOrCreateConversion,
-		arg.ShortID,
-		arg.SourceUrl,
-		arg.SourceService,
-		arg.SourceType,
-		arg.SourceID,
-	)
+func (q *Queries) GetShortIDBySource(ctx context.Context, arg GetShortIDBySourceParams) (string, error) {
+	row := q.db.QueryRow(ctx, getShortIDBySource, arg.SourceService, arg.SourceType, arg.SourceID)
 	var short_id string
 	err := row.Scan(&short_id)
 	return short_id, err
 }
 
+const listAPIKeys = `-- name: ListAPIKeys :many
+SELECT id, key_prefix, key_hash, note, created_at, revoked_at, rate_limit_override FROM api_keys ORDER BY created_at
+`
+
+func (q *Queries) ListAPIKeys(ctx context.Context) ([]APIKey, error) {
+	rows, err := q.db.Query(ctx, listAPIKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []APIKey
+	for rows.Next() {
+		var i APIKey
+		if err := rows.Scan(
+			&i.ID,
+			&i.KeyPrefix,
+			&i.KeyHash,
+			&i.Note,
+			&i.CreatedAt,
+			&i.RevokedAt,
+			&i.RateLimitOverride,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lookupConversion = `-- name: LookupConversion :one
-UPDATE conversions SET access_count = access_count + 1, last_access_at = now() WHERE short_id = $1 RETURNING short_id, source_url, source_service, source_type, source_id, created_at, access_count, last_access_at
+UPDATE conversions SET access_count = access_count + 1, last_access_at = now()
+WHERE short_id = $1
+RETURNING short_id, source_url, source_service, source_type, source_id, created_at, access_count, last_access_at
 `
 
 func (q *Queries) LookupConversion(ctx context.Context, shortID string) (Conversion, error) {
@@ -43,7 +124,7 @@ func (q *Queries) LookupConversion(ctx context.Context, shortID string) (Convers
 	var i Conversion
 	err := row.Scan(
 		&i.ShortID,
-		&i.SourceUrl,
+		&i.SourceURL,
 		&i.SourceService,
 		&i.SourceType,
 		&i.SourceID,
@@ -63,7 +144,7 @@ func (q *Queries) PeekConversion(ctx context.Context, shortID string) (Conversio
 	var i Conversion
 	err := row.Scan(
 		&i.ShortID,
-		&i.SourceUrl,
+		&i.SourceURL,
 		&i.SourceService,
 		&i.SourceType,
 		&i.SourceID,
@@ -72,4 +153,46 @@ func (q *Queries) PeekConversion(ctx context.Context, shortID string) (Conversio
 		&i.LastAccessAt,
 	)
 	return i, err
+}
+
+const revokeAPIKey = `-- name: RevokeAPIKey :execrows
+UPDATE api_keys SET revoked_at = now() WHERE id = $1
+`
+
+func (q *Queries) RevokeAPIKey(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeAPIKey, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const upsertConversion = `-- name: UpsertConversion :one
+INSERT INTO conversions (short_id, source_url, source_service, source_type, source_id)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT ON CONSTRAINT uq_conversion_source
+DO UPDATE SET source_service = EXCLUDED.source_service
+RETURNING short_id
+`
+
+type UpsertConversionParams struct {
+	ShortID       string
+	SourceURL     string
+	SourceService string
+	SourceType    string
+	SourceID      string
+}
+
+// DO UPDATE instead of DO NOTHING so that RETURNING also yields the row a concurrent request inserted.
+func (q *Queries) UpsertConversion(ctx context.Context, arg UpsertConversionParams) (string, error) {
+	row := q.db.QueryRow(ctx, upsertConversion,
+		arg.ShortID,
+		arg.SourceURL,
+		arg.SourceService,
+		arg.SourceType,
+		arg.SourceID,
+	)
+	var short_id string
+	err := row.Scan(&short_id)
+	return short_id, err
 }

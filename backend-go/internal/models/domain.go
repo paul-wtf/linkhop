@@ -23,20 +23,20 @@ type ResolvedContent struct {
 	URL         string
 	Title       string
 	Artists     []string
-	Album       string
-	DurationMs  int
-	Isrc        string
-	Upc         string
+	Album       *string
+	DurationMS  *int
+	ISRC        *string
+	UPC         *string
 	Artwork     string
-	PreviewURL  string
-	AlbumURL    string
+	PreviewURL  *string
+	AlbumURL    *string
 }
 
 type SearchHit struct {
 	Service    string
 	ID         string
 	URL        string
-	Confidence string
+	Confidence float64
 	Match      MatchType
-	PreviewURL string
+	PreviewURL *string
 }
