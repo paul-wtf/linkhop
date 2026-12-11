@@ -1,12 +1,31 @@
 package spotify
 
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/paul-wtf/linkhop/backend-go/internal/adapters"
+	"github.com/paul-wtf/linkhop/backend-go/internal/models"
+)
+
 type image struct {
 	URL string `json:"url"`
 }
 
 type artist struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID           string  `json:"id"`
+	Name         string  `json:"name"`
+	Images       []image `json:"images"`
+	ExternalURLs struct {
+		Spotify string `json:"spotify"`
+	} `json:"external_urls"`
 }
 
 type album struct {
@@ -34,4 +53,233 @@ type track struct {
 	ExternalURLs struct {
 		Spotify string `json:"spotify"`
 	} `json:"external_urls"`
+}
+
+type Adapter struct {
+	http         *http.Client
+	apiBase      string
+	tokenURL     string
+	clientID     string
+	clientSecret string
+	tokens       *adapters.TokenSource
+	log          *slog.Logger
+}
+
+var _ adapters.ServiceAdapter = (*Adapter)(nil)
+
+func New(client *http.Client, clientID, clientSecret string, logger *slog.Logger) *Adapter {
+	a := &Adapter{
+		http:         client,
+		apiBase:      "https://api.spotify.com/v1",
+		tokenURL:     "https://accounts.spotify.com/api/token",
+		clientID:     clientID,
+		clientSecret: clientSecret,
+		log:          logger.With("service", "spotify"),
+	}
+	a.tokens = &adapters.TokenSource{Fetch: a.fetchToken}
+	return a
+}
+
+func (a *Adapter) fetchToken(ctx context.Context) (string, time.Duration, error) {
+	form := url.Values{
+		"grant_type": {"client_credentials"},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.tokenURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", 0, err
+	}
+
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	req.SetBasicAuth(a.clientID, a.clientSecret)
+
+	resp, err := a.http.Do(req)
+	if err != nil {
+		return "", 0, fmt.Errorf("spotify: token fetch: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", 0, &adapters.AdapterError{Service: "spotify", Message: fmt.Sprintf("token fetch failed: %d", resp.StatusCode)}
+	}
+
+	var body struct {
+		AccessToken string `json:"access_token"`
+		ExpiresIn   int    `json:"expires_in"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return "", 0, fmt.Errorf("spotify: decode token: %w", err)
+	}
+
+	if body.ExpiresIn == 0 {
+		body.ExpiresIn = 3600
+	}
+	return body.AccessToken, time.Duration(body.ExpiresIn) * time.Second, nil
+}
+
+func (a *Adapter) ServiceID() string {
+	return "spotify"
+}
+
+func (a *Adapter) Capabilities() adapters.Capabilities {
+	return adapters.Capabilities{
+		Track:  true,
+		Album:  true,
+		Artist: true,
+	}
+}
+
+func (a *Adapter) get(ctx context.Context, path string, params url.Values, out any) (bool, error) {
+	token, err := a.tokens.Token(ctx)
+	if err != nil {
+		return false, err
+	}
+	u := a.apiBase + path
+	if q := params.Encode(); q != "" {
+		u += "?" + q
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	resp, err := a.http.Do(req)
+	if err != nil {
+		return false, fmt.Errorf("spotify: GET %s: %w", path, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return false, nil
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		a.tokens.Invalidate()
+	}
+	if resp.StatusCode >= 400 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
+		a.log.WarnContext(ctx, "request failed", "request", "GET "+path, "status_code", resp.StatusCode, "body", string(body))
+		return false, &adapters.AdapterError{Service: "spotify", Message: fmt.Sprintf("GET %s: %d", path, resp.StatusCode)}
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return false, fmt.Errorf("spotify: decode %s: %w", path, err)
+	}
+	return true, nil
+}
+
+type spotifyResource struct {
+	Data     *spotifyResource  `json:"data"`
+	Included []spotifyResource `json:"included"`
+}
+
+type spotifySingleDoc struct {
+	Data []spotifyResource `json:"data"`
+}
+
+type resourceKey struct {
+	typ string
+	id  string
+}
+
+func (a *Adapter) getResource(ctx context.Context, path string) (*spotifySingleDoc, error) {
+	var params url.Values
+	var doc spotifySingleDoc
+	found, err := a.get(ctx, path, params, &doc)
+	if err != nil {
+		return nil, err
+	}
+	if !found || doc.Data == nil {
+		return nil, nil
+	}
+	return &doc, nil
+}
+
+func (a *Adapter) resolveTrack(ctx context.Context, id string) (*models.ResolvedContent, error) {
+	var track track
+	found, err := a.get(ctx, "/tracks/"+url.PathEscape(id), nil, &track)
+	if err != nil || !found {
+		return nil, err
+	}
+	return &models.ResolvedContent{
+		Service:     a.ServiceID(),
+		ContentType: models.ContentTypeTrack,
+		ID:          track.ID,
+		URL:         track.ExternalURLs.Spotify,
+		Title:       track.Name,
+		Artists:     artistNames(track.Artists),
+		Album:       adapters.NonEmpty(track.Album.Name),
+		DurationMS:  &track.DurationMS,
+		ISRC:        adapters.NonEmpty(track.ExternalIDs.ISRC),
+		Artwork:     firstImage(track.Album.Images),
+		AlbumURL:    albumURL(track.Album.ID),
+	}, nil
+}
+
+func (a *Adapter) resolveAlbum(ctx context.Context, id string) (*models.ResolvedContent, error) {
+	var album album
+	found, err := a.get(ctx, "/albums/"+url.PathEscape(id), nil, &album)
+	if err != nil || !found {
+		return nil, err
+	}
+	return &models.ResolvedContent{
+		Service:     a.ServiceID(),
+		ContentType: models.ContentTypeAlbum,
+		ID:          album.ID,
+		URL:         album.ExternalURLs.Spotify,
+		Title:       album.Name,
+		Artists:     artistNames(album.Artists),
+		UPC:         adapters.NonEmpty(album.ExternalIDs.UPC),
+		Artwork:     firstImage(album.Images),
+	}, nil
+}
+func (a *Adapter) resolveArtist(ctx context.Context, id string) (*models.ResolvedContent, error) {
+	var artist artist
+	found, err := a.get(ctx, "/artists/"+url.PathEscape(id), nil, &artist)
+	if err != nil || !found {
+		return nil, err
+	}
+	return &models.ResolvedContent{
+		Service:     a.ServiceID(),
+		ContentType: models.ContentTypeArtist,
+		ID:          artist.ID,
+		URL:         artist.ExternalURLs.Spotify,
+		Title:       artist.Name,
+		Artists:     append(make([]string, 0), artist.Name),
+		Artwork:     firstImage(artist.Images),
+	}, nil
+}
+
+func artistNames(artists []artist) []string {
+	names := make([]string, 0, len(artists))
+	for _, artist := range artists {
+		names = append(names, artist.Name)
+	}
+	return names
+}
+
+func firstImage(images []image) string {
+	if len(images) == 0 {
+		return ""
+	}
+	return images[0].URL
+}
+
+func albumURL(id string) *string {
+	if id == "" {
+		return nil
+	}
+	u := "https://open.spotify.com/album/" + id
+	return &u
+}
+
+func (a *Adapter) Resolve(ctx context.Context, parsed adapters.ParsedURL) (*models.ResolvedContent, error) {
+	switch parsed.Type {
+	case models.ContentTypeTrack:
+		return a.resolveTrack(ctx, parsed.ID)
+	case models.ContentTypeAlbum:
+		return a.resolveAlbum(ctx, parsed.ID)
+	case models.ContentTypeArtist:
+		return a.resolveArtist(ctx, parsed.ID)
+	}
+	return nil, nil
 }

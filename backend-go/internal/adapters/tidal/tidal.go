@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/adapters"
@@ -28,13 +27,12 @@ type Adapter struct {
 	clientID     string
 	clientSecret string
 	country      string
-	mu           sync.Mutex
 	tokens       *adapters.TokenSource
 }
 
 var _ adapters.ServiceAdapter = (*Adapter)(nil)
 
-func New(client *http.Client, clientId, clientSecret, country string) *Adapter {
+func New(client *http.Client, clientID, clientSecret, country string) *Adapter {
 	country = strings.ToUpper(strings.TrimSpace(country))
 	if country == "" {
 		country = "DE"
@@ -43,7 +41,7 @@ func New(client *http.Client, clientId, clientSecret, country string) *Adapter {
 		http:         client,
 		apiBase:      "https://openapi.tidal.com/v2",
 		tokenURL:     "https://auth.tidal.com/v1/oauth2/token",
-		clientID:     clientId,
+		clientID:     clientID,
 		clientSecret: clientSecret,
 		country:      country,
 	}
@@ -104,7 +102,7 @@ func (a *Adapter) get(ctx context.Context, path string, params url.Values, out a
 	query := url.Values{"countryCode": {a.country}}
 	maps.Copy(query, params)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.apiBase+"?"+query.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.apiBase+path+"?"+query.Encode(), nil)
 	if err != nil {
 		return false, err
 	}
@@ -141,7 +139,7 @@ type tidalAttributes struct {
 	Title     string             `json:"title"`
 	Name      string             `json:"name"`
 	ISRC      string             `json:"isrc"`
-	BarcodeID string             `json:"barcode_id"`
+	BarcodeID string             `json:"barcodeId"`
 	Duration  string             `json:"duration"`
 	Files     []tidalArtworkFile `json:"files"`
 }
@@ -360,7 +358,7 @@ func (a *Adapter) Search(ctx context.Context, meta models.ResolvedContent, targe
 		}
 	}
 	if target == models.ContentTypeAlbum && meta.UPC != nil {
-		hits, err := a.searchByCode(ctx, "/albums", "filter[barcodeID]", *meta.UPC, "album", models.MatchUPC)
+		hits, err := a.searchByCode(ctx, "/albums", "filter[barcodeId]", *meta.UPC, "album", models.MatchUPC)
 		if err != nil {
 			return nil, err
 		}
