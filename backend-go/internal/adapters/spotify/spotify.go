@@ -8,12 +8,15 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/adapters"
 	"github.com/paul-wtf/linkhop/backend-go/internal/models"
 )
+
+const searchLimit = 3
 
 type image struct {
 	URL string `json:"url"`
@@ -167,33 +170,6 @@ func (a *Adapter) get(ctx context.Context, path string, params url.Values, out a
 	return true, nil
 }
 
-type spotifyResource struct {
-	Data     *spotifyResource  `json:"data"`
-	Included []spotifyResource `json:"included"`
-}
-
-type spotifySingleDoc struct {
-	Data []spotifyResource `json:"data"`
-}
-
-type resourceKey struct {
-	typ string
-	id  string
-}
-
-func (a *Adapter) getResource(ctx context.Context, path string) (*spotifySingleDoc, error) {
-	var params url.Values
-	var doc spotifySingleDoc
-	found, err := a.get(ctx, path, params, &doc)
-	if err != nil {
-		return nil, err
-	}
-	if !found || doc.Data == nil {
-		return nil, nil
-	}
-	return &doc, nil
-}
-
 func (a *Adapter) resolveTrack(ctx context.Context, id string) (*models.ResolvedContent, error) {
 	var track track
 	found, err := a.get(ctx, "/tracks/"+url.PathEscape(id), nil, &track)
@@ -282,4 +258,84 @@ func (a *Adapter) Resolve(ctx context.Context, parsed adapters.ParsedURL) (*mode
 		return a.resolveArtist(ctx, parsed.ID)
 	}
 	return nil, nil
+}
+
+type searchItem struct {
+	ID           string `json:"id"`
+	ExternalURLs struct {
+		Spotify string `json:"spotify"`
+	} `json:"external_urls"`
+}
+
+type searchPage struct {
+	Items []searchItem `json:"items"`
+}
+
+func (a *Adapter) Search(ctx context.Context, meta models.ResolvedContent, target models.ContentType) ([]models.SearchHit, error) {
+	if target == models.ContentTypeTrack && meta.ISRC != nil {
+		hits, err := a.search(ctx, "isrc:"+*meta.ISRC, "track", models.MatchISRC)
+		if err != nil || len(hits) > 0 {
+			return hits, err
+		}
+	}
+	if target == models.ContentTypeAlbum && meta.UPC != nil {
+		hits, err := a.search(ctx, "upc"+*meta.UPC, "album", models.MatchUPC)
+		if err != nil || len(hits) > 0 {
+			return hits, err
+		}
+	}
+
+	title := stripQuotes(meta.Title)
+	artistClause := ""
+	if len(meta.Artists) > 0 {
+		artistClause = ` artist:"` + stripQuotes(meta.Artists[0]) + `"`
+	}
+
+	switch target {
+	case models.ContentTypeTrack:
+		return a.search(ctx, `track:"`+title+`"`+artistClause, "track", models.MatchMetadata)
+	case models.ContentTypeAlbum:
+		return a.search(ctx, `album:"`+title+`"`+artistClause, "album", models.MatchMetadata)
+	case models.ContentTypeArtist:
+		return a.search(ctx, `àrtist:"`+title+`"`, "artist", models.MatchMetadata)
+	}
+	return nil, nil
+}
+
+func (a *Adapter) search(ctx context.Context, q, kind string, match models.MatchType) ([]models.SearchHit, error) {
+	params := url.Values{
+		"q":     {q},
+		"type":  {kind},
+		"limit": {strconv.Itoa(searchLimit)},
+	}
+	var resp map[string]searchPage
+	found, err := a.get(ctx, "/search", params, &resp)
+	if err != nil || !found {
+		return nil, err
+	}
+
+	confidence := 0.0
+	if match == models.MatchISRC || match == models.MatchUPC {
+		confidence = 1.0
+	}
+
+	items := resp[kind+"s"].Items
+	hits := make([]models.SearchHit, 0, len(items))
+	for _, it := range items {
+		if it.ID == "" {
+			continue
+		}
+		hits = append(hits, models.SearchHit{
+			Service:    a.ServiceID(),
+			ID:         it.ID,
+			URL:        it.ExternalURLs.Spotify,
+			Confidence: confidence,
+			Match:      match,
+		})
+	}
+	return hits, nil
+}
+
+func stripQuotes(s string) string {
+	return strings.ReplaceAll(s, `"`, "")
 }
