@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -234,5 +235,146 @@ func TestUnauthorizedDropsToken(t *testing.T) {
 	}
 	if n := f.tokenCalls.Load(); n != 2 {
 		t.Fatalf("token fetched %d times, want 2 (refetch after 401)", n)
+	}
+}
+
+type searchCall struct {
+	q, typ, limit string
+}
+
+type searchRecorder struct {
+	mu    sync.Mutex
+	calls []searchCall
+}
+
+func (r *searchRecorder) all() []searchCall {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]searchCall(nil), r.calls...)
+}
+
+func newSearchFake(t *testing.T, answers map[string]string) (*Adapter, *searchRecorder) {
+	t.Helper()
+	rec := &searchRecorder{}
+	_, a := newFakeSpotify(t, nil, map[string]http.HandlerFunc{
+		"GET /search": func(w http.ResponseWriter, r *http.Request) {
+			q := r.URL.Query()
+			rec.mu.Lock()
+			rec.calls = append(rec.calls, searchCall{q.Get("q"), q.Get("type"), q.Get("limit")})
+			rec.mu.Unlock()
+			body, ok := answers[q.Get("q")]
+			if !ok {
+				body = `{}`
+			}
+			w.Write([]byte(body))
+		},
+	})
+	return a, rec
+}
+
+func TestSearchTrackByISRC(t *testing.T) {
+	a, rec := newSearchFake(t, map[string]string{
+		"isrc:DEABC1234567": `{"tracks": {"items": [
+		  {"id": "t1", "external_urls": {"spotify": "https://open.spotify.com/track/t1"}}]}}`,
+	})
+	isrc := "DEABC1234567"
+
+	hits, err := a.Search(context.Background(), models.ResolvedContent{Title: "Song", ISRC: &isrc}, models.ContentTypeTrack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || hits[0].ID != "t1" || hits[0].URL != "https://open.spotify.com/track/t1" ||
+		hits[0].Service != "spotify" || hits[0].Match != models.MatchISRC || hits[0].Confidence != 1 {
+		t.Fatalf("hits: %+v", hits)
+	}
+	if calls := rec.all(); len(calls) != 1 || calls[0] != (searchCall{"isrc:DEABC1234567", "track", "3"}) {
+		t.Fatalf("calls: %+v", calls)
+	}
+}
+
+func TestSearchTrackFallsBackToMetadata(t *testing.T) {
+	a, rec := newSearchFake(t, map[string]string{
+		"isrc:DEABC1234567": `{"tracks": {"items": []}}`,
+		`track:"Back In Black" artist:"ACDC"`: `{"tracks": {"items": [
+		  {"id": "t1", "external_urls": {"spotify": "https://open.spotify.com/track/t1"}},
+		  null,
+		  {"id": "t2", "external_urls": {"spotify": "https://open.spotify.com/track/t2"}}]}}`,
+	})
+	isrc := "DEABC1234567"
+	meta := models.ResolvedContent{Title: `Back "In" Black`, Artists: []string{`AC"DC`, "Guest"}, ISRC: &isrc}
+
+	hits, err := a.Search(context.Background(), meta, models.ContentTypeTrack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 2 || hits[0].ID != "t1" || hits[1].ID != "t2" {
+		t.Fatalf("want t1 and t2 with the null entry skipped, got %+v", hits)
+	}
+	if hits[0].Match != models.MatchMetadata || hits[0].Confidence != 0 {
+		t.Fatalf("metadata hits must be unscored: %+v", hits[0])
+	}
+	if calls := rec.all(); len(calls) != 2 {
+		t.Fatalf("want ISRC search then metadata search, got %+v", calls)
+	}
+}
+
+func TestSearchAlbumByUPC(t *testing.T) {
+	a, rec := newSearchFake(t, map[string]string{
+		"upc:0602445790074": `{"albums": {"items": [
+		  {"id": "al1", "external_urls": {"spotify": "https://open.spotify.com/album/al1"}}]}}`,
+	})
+	upc := "0602445790074"
+
+	hits, err := a.Search(context.Background(), models.ResolvedContent{Title: "Record", UPC: &upc}, models.ContentTypeAlbum)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || hits[0].URL != "https://open.spotify.com/album/al1" || hits[0].Match != models.MatchUPC || hits[0].Confidence != 1 {
+		t.Fatalf("hits: %+v, calls: %+v", hits, rec.all())
+	}
+}
+
+func TestSearchAlbumByMetadataWithoutArtist(t *testing.T) {
+	a, rec := newSearchFake(t, map[string]string{
+		`album:"Record"`: `{"albums": {"items": [
+		  {"id": "al1", "external_urls": {"spotify": "https://open.spotify.com/album/al1"}}]}}`,
+	})
+
+	hits, err := a.Search(context.Background(), models.ResolvedContent{Title: "Record"}, models.ContentTypeAlbum)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || hits[0].Match != models.MatchMetadata {
+		t.Fatalf("hits: %+v", hits)
+	}
+	if calls := rec.all(); len(calls) != 1 || calls[0] != (searchCall{`album:"Record"`, "album", "3"}) {
+		t.Fatalf("calls: %+v", calls)
+	}
+}
+
+func TestSearchArtistUsesTitle(t *testing.T) {
+	a, rec := newSearchFake(t, map[string]string{
+		`artist:"Band"`: `{"artists": {"items": [
+		  {"id": "ar1", "external_urls": {"spotify": "https://open.spotify.com/artist/ar1"}}]}}`,
+	})
+
+	hits, err := a.Search(context.Background(), models.ResolvedContent{Title: "Band", Artists: []string{"Band"}}, models.ContentTypeArtist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || hits[0].URL != "https://open.spotify.com/artist/ar1" {
+		t.Fatalf("hits: %+v, calls: %+v", hits, rec.all())
+	}
+	if calls := rec.all(); len(calls) != 1 || calls[0].typ != "artist" {
+		t.Fatalf("calls: %+v", calls)
+	}
+}
+
+func TestSearchWithoutResults(t *testing.T) {
+	a, _ := newSearchFake(t, map[string]string{})
+
+	hits, err := a.Search(context.Background(), models.ResolvedContent{Title: "Nothing"}, models.ContentTypeTrack)
+	if err != nil || len(hits) != 0 {
+		t.Fatalf("want no hits and no error, got %+v, %v", hits, err)
 	}
 }

@@ -279,7 +279,7 @@ func (a *Adapter) Search(ctx context.Context, meta models.ResolvedContent, targe
 		}
 	}
 	if target == models.ContentTypeAlbum && meta.UPC != nil {
-		hits, err := a.search(ctx, "upc"+*meta.UPC, "album", models.MatchUPC)
+		hits, err := a.search(ctx, "upc:"+*meta.UPC, "album", models.MatchUPC)
 		if err != nil || len(hits) > 0 {
 			return hits, err
 		}
@@ -297,7 +297,7 @@ func (a *Adapter) Search(ctx context.Context, meta models.ResolvedContent, targe
 	case models.ContentTypeAlbum:
 		return a.search(ctx, `album:"`+title+`"`+artistClause, "album", models.MatchMetadata)
 	case models.ContentTypeArtist:
-		return a.search(ctx, `àrtist:"`+title+`"`, "artist", models.MatchMetadata)
+		return a.search(ctx, `artist:"`+title+`"`, "artist", models.MatchMetadata)
 	}
 	return nil, nil
 }
