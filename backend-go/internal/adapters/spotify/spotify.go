@@ -220,7 +220,7 @@ func (a *Adapter) resolveArtist(ctx context.Context, id string) (*models.Resolve
 		ID:          artist.ID,
 		URL:         artist.ExternalURLs.Spotify,
 		Title:       artist.Name,
-		Artists:     append(make([]string, 0), artist.Name),
+		Artists:     []string{artist.Name},
 		Artwork:     firstImage(artist.Images),
 	}, nil
 }
@@ -285,10 +285,10 @@ func (a *Adapter) Search(ctx context.Context, meta models.ResolvedContent, targe
 		}
 	}
 
-	title := stripQuotes(meta.Title)
+	title := adapters.StripQuotes(meta.Title)
 	artistClause := ""
 	if len(meta.Artists) > 0 {
-		artistClause = ` artist:"` + stripQuotes(meta.Artists[0]) + `"`
+		artistClause = ` artist:"` + adapters.StripQuotes(meta.Artists[0]) + `"`
 	}
 
 	switch target {
@@ -334,8 +334,4 @@ func (a *Adapter) search(ctx context.Context, q, kind string, match models.Match
 		})
 	}
 	return hits, nil
-}
-
-func stripQuotes(s string) string {
-	return strings.ReplaceAll(s, `"`, "")
 }
