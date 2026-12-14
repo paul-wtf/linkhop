@@ -8,14 +8,24 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/adapters"
 	"github.com/paul-wtf/linkhop/backend-go/internal/models"
+	"golang.org/x/sync/errgroup"
 )
 
-const codeNoData = 800
+const (
+	codeNoData  = 800
+	searchLimit = 3
+)
+
+type searchItem struct {
+	ID   int    `json:"id"`
+	Link string `json:"link"`
+}
 
 type Adapter struct {
 	http    *http.Client
@@ -55,7 +65,12 @@ type artist struct {
 	PictureXL string `json:"picture_xl"`
 }
 
+type dataPage[T any] struct {
+	Data []T `json:"data"`
+}
+
 var _ adapters.ServiceAdapter = (*Adapter)(nil)
+var _ adapters.TextSearcher = (*Adapter)(nil)
 
 func New(client *http.Client, logger *slog.Logger) *Adapter {
 	a := &Adapter{
@@ -95,6 +110,8 @@ func (a *Adapter) get(ctx context.Context, path string, params url.Values, out a
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
+		a.log.WarnContext(ctx, "request failed", "request", "GET "+path, "status_code", resp.StatusCode, "body", string(body))
 		return false, &adapters.AdapterError{Service: "deezer", Message: fmt.Sprintf("GET %s: %d", path, resp.StatusCode)}
 	}
 
@@ -113,6 +130,7 @@ func (a *Adapter) get(ctx context.Context, path string, params url.Values, out a
 		if e.Code == codeNoData {
 			return false, nil
 		}
+		a.log.WarnContext(ctx, "request failed", "request", "GET "+path, "error_code", e.Code, "error_type", e.Type, "message", e.Message)
 		msg := strings.TrimSpace(fmt.Sprintf("GET %s: error %d %s", path, e.Code, e.Message))
 		return false, &adapters.AdapterError{Service: "deezer", Message: msg}
 	}
@@ -136,7 +154,7 @@ func (a *Adapter) resolveTrack(ctx context.Context, id string) (*models.Resolved
 		ID:          strconv.Itoa(track.ID),
 		URL:         track.Link,
 		Title:       track.Title,
-		Artists:     append(make([]string, 0), track.Artist.Name),
+		Artists:     []string{track.Artist.Name},
 		Album:       adapters.NonEmpty(track.Album.Title),
 		DurationMS:  secondsToMS(track.Duration),
 		ISRC:        adapters.NonEmpty(track.ISRC),
@@ -157,7 +175,7 @@ func (a *Adapter) resolveAlbum(ctx context.Context, id string) (*models.Resolved
 		ID:          strconv.Itoa(album.ID),
 		URL:         album.Link,
 		Title:       album.Title,
-		Artists:     append(make([]string, 0), album.Artist.Name),
+		Artists:     []string{album.Artist.Name},
 		UPC:         adapters.NonEmpty(album.UPC),
 		Artwork:     album.CoverXL,
 	}, nil
@@ -175,7 +193,7 @@ func (a *Adapter) resolveArtist(ctx context.Context, id string) (*models.Resolve
 		ID:          strconv.Itoa(artist.ID),
 		URL:         artist.Link,
 		Title:       artist.Name,
-		Artists:     append(make([]string, 0), artist.Name),
+		Artists:     []string{artist.Name},
 		Artwork:     artist.PictureXL,
 	}, nil
 }
@@ -190,6 +208,146 @@ func (a *Adapter) Resolve(ctx context.Context, parsed adapters.ParsedURL) (*mode
 		return a.resolveArtist(ctx, parsed.ID)
 	}
 	return nil, nil
+}
+
+func (a *Adapter) Search(ctx context.Context, meta models.ResolvedContent, target models.ContentType) ([]models.SearchHit, error) {
+	if target == models.ContentTypeTrack && meta.ISRC != nil && *meta.ISRC != "" {
+		hits, err := a.searchByCode(ctx, "/track/isrc:"+url.PathEscape(*meta.ISRC), models.MatchISRC)
+		if err != nil || len(hits) > 0 {
+			return hits, err
+		}
+	}
+	if target == models.ContentTypeAlbum && meta.UPC != nil && *meta.UPC != "" {
+		hits, err := a.searchByCode(ctx, "/album/upc:"+url.PathEscape(*meta.UPC), models.MatchUPC)
+		if err != nil || len(hits) > 0 {
+			return hits, err
+		}
+	}
+
+	title := adapters.StripQuotes(meta.Title)
+	artistClause := ""
+	if len(meta.Artists) > 0 {
+		artistClause = ` artist:"` + adapters.StripQuotes(meta.Artists[0]) + `"`
+	}
+
+	switch target {
+	case models.ContentTypeTrack:
+		return a.searchMetadata(ctx, "/search/track", `track:"`+title+`"`+artistClause)
+	case models.ContentTypeAlbum:
+		return a.searchMetadata(ctx, "/search/album", `album:"`+title+`"`+artistClause)
+	case models.ContentTypeArtist:
+		return a.searchMetadata(ctx, "/search/artist", title)
+	}
+	return nil, nil
+}
+
+func (a *Adapter) searchByCode(ctx context.Context, path string, match models.MatchType) ([]models.SearchHit, error) {
+	var item searchItem
+	found, err := a.get(ctx, path, nil, &item)
+	if err != nil || !found {
+		return nil, err
+	}
+	return []models.SearchHit{{
+		Service:    a.ServiceID(),
+		ID:         strconv.Itoa(item.ID),
+		URL:        item.Link,
+		Confidence: 1.0,
+		Match:      match,
+	}}, nil
+}
+
+func (a *Adapter) searchMetadata(ctx context.Context, path, q string) ([]models.SearchHit, error) {
+	var resp dataPage[searchItem]
+	found, err := a.get(ctx, path, url.Values{"q": {q}}, &resp)
+	if err != nil || !found {
+		return nil, err
+	}
+	items := resp.Data[:min(len(resp.Data), searchLimit)]
+	hits := make([]models.SearchHit, 0, len(items))
+	for _, it := range items {
+		hits = append(hits, models.SearchHit{
+			Service:    a.ServiceID(),
+			ID:         strconv.Itoa(it.ID),
+			URL:        it.Link,
+			Confidence: 0.0,
+			Match:      models.MatchMetadata,
+		})
+	}
+	return hits, nil
+}
+
+func (a *Adapter) TextSearch(ctx context.Context, query string) ([]models.ResolvedContent, error) {
+	var tracks, albums, artists []models.ResolvedContent
+	g, gctx := errgroup.WithContext(ctx)
+
+	g.Go(func() error {
+		var page dataPage[track]
+		found, err := a.get(gctx, "/search/track", url.Values{"q": {query}, "limit": {"4"}}, &page)
+		if err != nil || !found {
+			return err
+		}
+		tracks = make([]models.ResolvedContent, 0, len(page.Data))
+		for _, it := range page.Data {
+			tracks = append(tracks, models.ResolvedContent{
+				Service:     a.ServiceID(),
+				ContentType: models.ContentTypeTrack,
+				ID:          strconv.Itoa(it.ID),
+				URL:         it.Link,
+				Title:       it.Title,
+				Artists:     []string{it.Artist.Name},
+				Album:       adapters.NonEmpty(it.Album.Title),
+				Artwork:     it.Album.CoverXL,
+			})
+		}
+		return nil
+	})
+
+	g.Go(func() error {
+		var page dataPage[album]
+		found, err := a.get(gctx, "/search/album", url.Values{"q": {query}, "limit": {"3"}}, &page)
+		if err != nil || !found {
+			return err
+		}
+		albums = make([]models.ResolvedContent, 0, len(page.Data))
+		for _, it := range page.Data {
+			albums = append(albums, models.ResolvedContent{
+				Service:     a.ServiceID(),
+				ContentType: models.ContentTypeAlbum,
+				ID:          strconv.Itoa(it.ID),
+				URL:         it.Link,
+				Title:       it.Title,
+				Artists:     []string{it.Artist.Name},
+				Artwork:     it.CoverXL,
+			})
+		}
+		return nil
+	})
+
+	g.Go(func() error {
+		var page dataPage[artist]
+		found, err := a.get(gctx, "/search/artist", url.Values{"q": {query}, "limit": {"2"}}, &page)
+		if err != nil || !found {
+			return err
+		}
+		artists = make([]models.ResolvedContent, 0, len(page.Data))
+		for _, it := range page.Data {
+			artists = append(artists, models.ResolvedContent{
+				Service:     a.ServiceID(),
+				ContentType: models.ContentTypeArtist,
+				ID:          strconv.Itoa(it.ID),
+				URL:         it.Link,
+				Title:       it.Name,
+				Artists:     []string{it.Name},
+				Artwork:     it.PictureXL,
+			})
+		}
+		return nil
+	})
+
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+	return slices.Concat(tracks, albums, artists), nil
 }
 
 func albumURL(id int) *string {

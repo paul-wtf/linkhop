@@ -16,6 +16,10 @@ type Capabilities struct {
 	Track, Album, Artist bool
 }
 
+type TextSearcher interface {
+	TextSearch(ctx context.Context, query string) ([]models.ResolvedContent, error)
+}
+
 func (c Capabilities) Supports(t models.ContentType) bool {
 	switch t {
 	case models.ContentTypeTrack:
