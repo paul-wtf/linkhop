@@ -11,6 +11,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/models"
+	"github.com/paul-wtf/linkhop/backend-go/internal/pytext"
 )
 
 const (
@@ -18,8 +19,7 @@ const (
 	titleMismatchFactor      = 0.7
 )
 
-// Python's \s is unicode.IsSpace plus U+001C..U+001F; Go's \s is ASCII-only.
-const spaceClass = `[\t-\r\x1c-\x1f \x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}]`
+const spaceClass = `[` + pytext.SpaceChars + `]`
 
 var (
 	bracketRE = regexp.MustCompile(spaceClass + `*[(\[]([^()\[\]]+)[)\]]`)

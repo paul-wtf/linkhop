@@ -5,10 +5,10 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"unicode"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/adapters"
 	"github.com/paul-wtf/linkhop/backend-go/internal/apperr"
+	"github.com/paul-wtf/linkhop/backend-go/internal/pytext"
 	"github.com/paul-wtf/linkhop/backend-go/internal/urlparser"
 )
 
@@ -27,13 +27,8 @@ type Parsed struct {
 	ID      string
 }
 
-// Python's str.strip also removes U+001C to U+001F, which unicode.IsSpace does not count as space.
-func isSpace(r rune) bool {
-	return unicode.IsSpace(r) || r >= 0x1c && r <= 0x1f
-}
-
 func ParseURL(raw string) (Parsed, error) {
-	raw = strings.TrimFunc(raw, isSpace)
+	raw = strings.TrimFunc(raw, pytext.IsSpace)
 	if raw == "" {
 		return Parsed{}, urlparser.Unsupported("empty playlist URL")
 	}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/apperr"
 	"github.com/paul-wtf/linkhop/backend-go/internal/models"
+	"github.com/paul-wtf/linkhop/backend-go/internal/pytext"
 	"github.com/paul-wtf/linkhop/backend-go/internal/shortlinks"
 	"github.com/paul-wtf/linkhop/backend-go/internal/urlparser"
 )
@@ -27,8 +28,7 @@ const (
 	trailingPunct    = ">).,!?\"'];:"
 )
 
-// RE2's \S is ASCII-only; this class is Python's \S, so a non-breaking space ends a URL.
-const nonSpace = `[^\x09-\x0d\x1c-\x20\x{85}\p{Z}]`
+const nonSpace = `[^` + pytext.SpaceChars + `]`
 
 var tokenRE = regexp.MustCompile(`(?i)(?:https?://` + nonSpace + `+|spotify:[a-z]+:[A-Za-z0-9]+|` +
 	`\b(?:isrc:)?[A-Za-z]{2}-?[A-Za-z0-9]{3}-?\d{2}-?\d{5}\b|` +

@@ -7,6 +7,8 @@ import (
 	"image/png"
 	"strings"
 	"unicode"
+
+	"github.com/paul-wtf/linkhop/backend-go/internal/pytext"
 )
 
 const (
@@ -89,10 +91,6 @@ const (
 	threeCells = "ΐΰὒὔὖᾷῇῒΐῗῢΰῧῷ"
 )
 
-func isSpace(r rune) bool {
-	return unicode.IsSpace(r) || r >= 0x1c && r <= 0x1f
-}
-
 func upper(s string) []rune {
 	out := make([]rune, 0, len(s))
 	for _, r := range s {
@@ -111,7 +109,7 @@ func upper(s string) []rune {
 }
 
 func clip(s string, max int) string {
-	s = strings.TrimFunc(s, isSpace)
+	s = strings.TrimFunc(s, pytext.IsSpace)
 	if r := []rune(s); len(r) > max {
 		return string(r[:max])
 	}

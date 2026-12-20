@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 
@@ -54,6 +55,7 @@ type Server struct {
 	Deps
 
 	mux     *http.ServeMux
+	methods []string
 	root    http.Handler
 	proxies proxyTrust
 	cors    corsPolicy
@@ -106,6 +108,33 @@ func (s *Server) routes() {
 	s.handle("GET /go/{service}", s.goRoute, withRateLimit())
 	s.handle("GET /match", s.matchRedirect, withRateLimit())
 	s.handle("POST /api/v1/discord/interactions", s.discordInteractions)
+	for _, pattern := range apiFallbackPatterns {
+		s.handle(pattern, s.apiFallback)
+	}
+}
+
+// "/api" is registered on its own because the mux would otherwise redirect it to the "/api/" subtree.
+var apiFallbackPatterns = []string{"/api", "/api/"}
+
+// The mux only reaches these patterns when no route matches the path for this method, so another method matching it means 405.
+func (s *Server) apiFallback(w http.ResponseWriter, r *http.Request) error {
+	var allow []string
+	for _, method := range s.methods {
+		probe := r.WithContext(r.Context())
+		probe.Method = method
+		if _, pattern := s.mux.Handler(probe); !slices.Contains(apiFallbackPatterns, pattern) {
+			allow = append(allow, method)
+		}
+	}
+	if len(allow) == 0 {
+		return apperr.New("not_found", http.StatusNotFound, "Not Found")
+	}
+	return &apperr.Error{
+		Code:    "method_not_allowed",
+		Status:  http.StatusMethodNotAllowed,
+		Message: "Method Not Allowed",
+		Headers: map[string]string{"Allow": strings.Join(allow, ", ")},
+	}
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -133,7 +162,11 @@ func (s *Server) handle(pattern string, h handler, opts ...routeOpt) {
 	for _, opt := range opts {
 		opt(&rt)
 	}
-	method, _, _ := strings.Cut(pattern, " ")
+	method, _, hasMethod := strings.Cut(pattern, " ")
+	if hasMethod && !slices.Contains(s.methods, method) {
+		s.methods = append(s.methods, method)
+		slices.Sort(s.methods)
+	}
 	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		rec := &responseRecorder{ResponseWriter: w}
 		// ServeMux lets a GET pattern answer HEAD too; FastAPI routes did not.

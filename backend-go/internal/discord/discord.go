@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/models"
+	"github.com/paul-wtf/linkhop/backend-go/internal/pytext"
 )
 
 const APIBase = "https://discord.com/api/v10"
@@ -35,10 +36,7 @@ const (
 	maxErrorBody = 64 << 10
 )
 
-// Go's \S is ASCII-only; Python's also stops at U+001C to U+001F, U+0085 and the Unicode space separators.
-const pythonSpace = `\t-\r\x1c-\x20\x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}`
-
-var linkPattern = regexp.MustCompile(`(?:https?://|spotify:)[^` + pythonSpace + `]+`)
+var linkPattern = regexp.MustCompile(`(?:https?://|spotify:)[^` + pytext.SpaceChars + `]+`)
 
 const trailingPunct = ">).,!?\"'"
 
