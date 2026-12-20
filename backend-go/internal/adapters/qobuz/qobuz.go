@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -147,6 +148,9 @@ func (a *Adapter) get(ctx context.Context, path string, params url.Values, out a
 
 	resp, err := a.http.Do(req)
 	if err != nil {
+		if ue, ok := errors.AsType[*url.Error](err); ok {
+			err = ue.Err
+		}
 		return false, fmt.Errorf("qobuz: GET %s: %w", path, err)
 	}
 	defer resp.Body.Close()

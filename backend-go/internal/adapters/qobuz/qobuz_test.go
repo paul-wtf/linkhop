@@ -359,6 +359,9 @@ func TestResolveTransportErrorIsWrapped(t *testing.T) {
 	if err == nil || errors.As(err, &adapterErr) || !strings.HasPrefix(err.Error(), "qobuz: GET /track/get: ") {
 		t.Fatalf("got %v, want wrapped transport error", err)
 	}
+	if strings.Contains(err.Error(), testAppID) {
+		t.Fatalf("transport error leaks the app ID: %v", err)
+	}
 }
 
 func TestIDDecoding(t *testing.T) {
