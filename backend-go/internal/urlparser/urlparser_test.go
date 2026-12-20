@@ -86,6 +86,27 @@ func TestParseValid(t *testing.T) {
 	}
 }
 
+func TestParseErrorMessagesMatchPython(t *testing.T) {
+	cases := map[string]string{
+		"":                                "empty URL",
+		"spotify:track:":                  "invalid spotify URI",
+		"http://[invalid":                 "invalid URL",
+		"ftp://tidal.com/track/1":         "unsupported scheme: ftp",
+		"https://Example.com/track/1":     "no matching service for host: example.com",
+		"https://open.spotify.com/foo/42": "no matching service for host: open.spotify.com",
+	}
+	for raw, want := range cases {
+		_, err := Parse(raw)
+		ue, ok := errors.AsType[*UnsupportedError](err)
+		if !ok || ue.Msg != want {
+			t.Errorf("Parse(%q) error = %#v; want UnsupportedError %q", raw, err, want)
+		}
+		if !errors.Is(err, ErrUnsupportedURL) {
+			t.Errorf("Parse(%q) error does not match ErrUnsupportedURL", raw)
+		}
+	}
+}
+
 func TestParseInvalid(t *testing.T) {
 	cases := []string{
 		"",

@@ -82,8 +82,9 @@ func wantUnsupported(t *testing.T, err error, message string) {
 	if !errors.Is(err, urlparser.ErrUnsupportedURL) {
 		t.Fatalf("err = %v; want ErrUnsupportedURL", err)
 	}
-	if !strings.HasSuffix(err.Error(), message) {
-		t.Fatalf("err = %q; want message %q", err, message)
+	ue, ok := errors.AsType[*urlparser.UnsupportedError](err)
+	if !ok || ue.Msg != message {
+		t.Fatalf("err = %#v; want UnsupportedError with message %q", err, message)
 	}
 }
 
@@ -208,6 +209,8 @@ func TestExpandRefusesRedirectsOutsideTheShortenersAllowlist(t *testing.T) {
 		{"prefix lookalike", "https://spotify.link/a", "https://evilopen.spotify.com/track/x"},
 		{"userinfo trick", "https://spotify.link/a", "https://open.spotify.com@evil.example/track/x"},
 		{"scheme-relative foreign host", "https://spotify.link/a", "//evil.example/track/x"},
+		{"explicit port", "https://spotify.link/a", "https://open.spotify.com:8443/track/7xtG2Kac0KPcd1ThPEGbZw"},
+		{"port 80", "https://spotify.link/a", "https://open.spotify.com:80/track/7xtG2Kac0KPcd1ThPEGbZw"},
 		{"other scheme", "https://spotify.link/a", "ftp://open.spotify.com/track/x"},
 		{"no host", "https://spotify.link/a", "https:///track/x"},
 		{"mixed case foreign host", "https://spotify.link/a", "https://Evil.Example/x"},
@@ -250,6 +253,16 @@ func TestExpandAcceptsAllowedRedirectsRegardlessOfHostCase(t *testing.T) {
 	})
 	got, err := Expand(t.Context(), client, "https://SPOTIFY.LINK/a")
 	if err != nil || got != "https://OPEN.Spotify.com/track/7xtG2Kac0KPcd1ThPEGbZw" {
+		t.Fatalf("Expand = %q, %v", got, err)
+	}
+}
+
+func TestExpandAcceptsExplicitPort443(t *testing.T) {
+	client, _ := newClient(t, map[string]reply{
+		"spotify.link/a": redirect("https://open.spotify.com:443/track/7xtG2Kac0KPcd1ThPEGbZw"),
+	})
+	got, err := Expand(t.Context(), client, "https://spotify.link/a")
+	if err != nil || got != "https://open.spotify.com:443/track/7xtG2Kac0KPcd1ThPEGbZw" {
 		t.Fatalf("Expand = %q, %v", got, err)
 	}
 }

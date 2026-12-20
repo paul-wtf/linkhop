@@ -13,6 +13,22 @@ import (
 
 var ErrUnsupportedURL = errors.New("unsupported URL")
 
+type UnsupportedError struct {
+	Msg string
+}
+
+func (e *UnsupportedError) Error() string {
+	return ErrUnsupportedURL.Error() + ": " + e.Msg
+}
+
+func (e *UnsupportedError) Is(target error) bool {
+	return target == ErrUnsupportedURL
+}
+
+func Unsupported(format string, args ...any) error {
+	return &UnsupportedError{Msg: fmt.Sprintf(format, args...)}
+}
+
 var (
 	spotifyID   = regexp.MustCompile(`^[A-Za-z0-9]+$`)
 	spotifyPath = regexp.MustCompile(`^(?:/intl-[A-Za-z-]+)?/(track|album|artist)/([A-Za-z0-9]+)/?$`)
@@ -65,7 +81,7 @@ func ParseIdentifier(raw string) (models.MatchType, string, bool) {
 
 func Parse(raw string) (adapters.ParsedURL, error) {
 	if raw == "" {
-		return adapters.ParsedURL{}, fmt.Errorf("%w: empty URL", ErrUnsupportedURL)
+		return adapters.ParsedURL{}, Unsupported("empty URL")
 	}
 
 	if strings.HasPrefix(raw, "spotify:") {
@@ -73,15 +89,15 @@ func Parse(raw string) (adapters.ParsedURL, error) {
 		if len(parts) == 3 && isContentType(parts[1]) && spotifyID.MatchString(parts[2]) {
 			return parsed("spotify", parts[1], parts[2]), nil
 		}
-		return adapters.ParsedURL{}, fmt.Errorf("%w: invalid spotify URI", ErrUnsupportedURL)
+		return adapters.ParsedURL{}, Unsupported("invalid spotify URI")
 	}
 
 	u, err := url.Parse(raw)
 	if err != nil {
-		return adapters.ParsedURL{}, fmt.Errorf("%w: invalid URL", ErrUnsupportedURL)
+		return adapters.ParsedURL{}, Unsupported("invalid URL")
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return adapters.ParsedURL{}, fmt.Errorf("%w: unsupported scheme: %s", ErrUnsupportedURL, u.Scheme)
+		return adapters.ParsedURL{}, Unsupported("unsupported scheme: %s", u.Scheme)
 	}
 
 	host := strings.ToLower(u.Hostname())
@@ -93,7 +109,7 @@ func Parse(raw string) (adapters.ParsedURL, error) {
 	if p, ok := parseHost(host, path, u.Query()); ok {
 		return p, nil
 	}
-	return adapters.ParsedURL{}, fmt.Errorf("%w: no matching service for host: %s", ErrUnsupportedURL, host)
+	return adapters.ParsedURL{}, Unsupported("no matching service for host: %s", host)
 }
 
 func parseHost(host, path string, query url.Values) (adapters.ParsedURL, bool) {

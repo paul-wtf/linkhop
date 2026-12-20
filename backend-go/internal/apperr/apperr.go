@@ -39,6 +39,9 @@ func Classify(err error) (int, models.ErrorBody, map[string]string) {
 	if ae, ok := errors.AsType[*Error](err); ok {
 		return ae.Status, models.ErrorBody{Code: ae.Code, Message: ae.Message}, ae.Headers
 	}
+	if ue, ok := errors.AsType[*urlparser.UnsupportedError](err); ok {
+		return 400, models.ErrorBody{Code: "unsupported_service", Message: ue.Msg}, nil
+	}
 	if errors.Is(err, urlparser.ErrUnsupportedURL) {
 		return 400, models.ErrorBody{Code: "unsupported_service", Message: err.Error()}, nil
 	}

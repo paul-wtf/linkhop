@@ -35,10 +35,22 @@ func TestClassify(t *testing.T) {
 			wantBody:   models.ErrorBody{Code: "bad_request", Message: "nope"},
 		},
 		{
-			name:       "unsupported url",
+			name:       "unsupported url without detail",
 			err:        fmt.Errorf("x: %w", urlparser.ErrUnsupportedURL),
 			wantStatus: 400,
 			wantBody:   models.ErrorBody{Code: "unsupported_service", Message: "x: unsupported URL"},
+		},
+		{
+			name:       "unsupported url carries the bare message",
+			err:        urlparser.Unsupported("no matching service for host: %s", "example.com"),
+			wantStatus: 400,
+			wantBody:   models.ErrorBody{Code: "unsupported_service", Message: "no matching service for host: example.com"},
+		},
+		{
+			name:       "wrapped unsupported url carries the bare message",
+			err:        fmt.Errorf("convert: %w", urlparser.Unsupported("short link redirects too often")),
+			wantStatus: 400,
+			wantBody:   models.ErrorBody{Code: "unsupported_service", Message: "short link redirects too often"},
 		},
 		{
 			name:       "source not found",

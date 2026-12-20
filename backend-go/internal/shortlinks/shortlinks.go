@@ -2,7 +2,6 @@ package shortlinks
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -153,7 +152,8 @@ func redirectTarget(current, location string, allowed map[string]bool) (string, 
 		return "", refuse("short link leads to an unsupported address")
 	}
 	target, err := base.Parse(location)
-	if err != nil || target.Scheme != "https" || !allowed[strings.ToLower(target.Hostname())] {
+	if err != nil || target.Scheme != "https" || !allowed[strings.ToLower(target.Hostname())] ||
+		(target.Port() != "" && target.Port() != "443") {
 		return "", refuse("short link leads to an unsupported address")
 	}
 	return target.String(), nil
@@ -168,5 +168,5 @@ func hostname(raw string) string {
 }
 
 func refuse(message string) error {
-	return fmt.Errorf("%w: %s", urlparser.ErrUnsupportedURL, message)
+	return urlparser.Unsupported("%s", message)
 }
