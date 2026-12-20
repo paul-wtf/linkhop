@@ -87,6 +87,9 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/metrics", s.metrics)
 	s.handle("GET /api/v1/opensearch.xml", s.openSearch)
 	s.handle("GET /api/v1/openapi.json", s.openAPI)
+	s.handle("GET /api/v1/convert", s.convertRoute, withRateLimit())
+	s.handle("GET /api/v1/convert/stream", s.convertStream, withRateLimit())
+	s.handle("GET /api/v1/c/{short_id}", s.openShare, withRateLimit())
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {

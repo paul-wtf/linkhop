@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -176,12 +177,23 @@ func TestRecoverPanics(t *testing.T) {
 		t.Errorf("access log = %q, want status 500", accessLine)
 	}
 
-	rec = env.get("/panic-late")
-	if rec.Code != 200 || rec.Body.String() != "event: source\n\n" {
-		t.Errorf("late panic: status = %d, body = %q", rec.Code, rec.Body)
+	late := httptest.NewRecorder()
+	func() {
+		defer func() {
+			if v := recover(); v != http.ErrAbortHandler {
+				t.Errorf("late panic: recovered %v, want http.ErrAbortHandler", v)
+			}
+		}()
+		env.srv.ServeHTTP(late, httptest.NewRequest(http.MethodGet, "/panic-late", nil))
+	}()
+	if late.Code != 200 || late.Body.String() != "event: source\n\n" {
+		t.Errorf("late panic: status = %d, body = %q", late.Code, late.Body)
 	}
 	if !strings.Contains(env.logs.String(), "late failure") {
 		t.Errorf("late panic not logged")
+	}
+	if !strings.Contains(env.logs.String(), `"path":"/panic-late","status":200`) {
+		t.Errorf("late panic has no access log line:\n%s", env.logs)
 	}
 
 	func() {

@@ -1,0 +1,39 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+
+	"github.com/paul-wtf/linkhop/backend-go/internal/models"
+)
+
+type sseWriter struct {
+	w  http.ResponseWriter
+	rc *http.ResponseController
+}
+
+// newSSE sends Starlette's text/event-stream content type, which gains "; charset=utf-8" like every text/* type.
+func newSSE(w http.ResponseWriter) (*sseWriter, error) {
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream; charset=utf-8")
+	h.Set("Cache-Control", "no-cache")
+	// nginx-style proxies hold a response back until it is complete unless told otherwise.
+	h.Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	e := &sseWriter{w: w, rc: http.NewResponseController(w)}
+	if err := e.rc.Flush(); err != nil {
+		return nil, err
+	}
+	return e, nil
+}
+
+func (e *sseWriter) send(event string, data any) error {
+	body, err := models.Marshal(data)
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(e.w, "event: %s\ndata: %s\n\n", event, body); err != nil {
+		return err
+	}
+	return e.rc.Flush()
+}

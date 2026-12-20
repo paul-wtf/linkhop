@@ -205,7 +205,8 @@ func (s *Server) recoverPanics(next http.Handler) http.Handler {
 			s.Logger.ErrorContext(r.Context(), "panic", "method", r.Method, "path", r.URL.Path,
 				"panic", fmt.Sprint(v), "stack", string(debug.Stack()))
 			if rec.started() {
-				return
+				// net/http then drops the connection, so a client sees a stream cut short instead of one that ended cleanly.
+				panic(http.ErrAbortHandler)
 			}
 			_ = writeJSON(rec, http.StatusInternalServerError, models.ErrorResponse{
 				Error: models.ErrorBody{Code: "server_error", Message: "internal server error"},
@@ -219,17 +220,19 @@ func (s *Server) accessLog(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &responseRecorder{ResponseWriter: w}
+		defer func() {
+			status := rec.status
+			if status == 0 {
+				status = http.StatusOK
+			}
+			s.Logger.LogAttrs(r.Context(), slog.LevelInfo, "request",
+				slog.String("method", r.Method),
+				slog.String("path", r.URL.Path),
+				slog.Int("status", status),
+				slog.Float64("duration_ms", float64(time.Since(start).Microseconds())/1000),
+			)
+		}()
 		next.ServeHTTP(rec, r)
-		status := rec.status
-		if status == 0 {
-			status = http.StatusOK
-		}
-		s.Logger.LogAttrs(r.Context(), slog.LevelInfo, "request",
-			slog.String("method", r.Method),
-			slog.String("path", r.URL.Path),
-			slog.Int("status", status),
-			slog.Float64("duration_ms", float64(time.Since(start).Microseconds())/1000),
-		)
 	})
 }
 

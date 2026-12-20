@@ -210,16 +210,50 @@ func TestSpecFollowsPydanticRequiredAndNullable(t *testing.T) {
 func TestSpecOperations(t *testing.T) {
 	spec := decodeSpec(t)
 	for path, id := range map[string]string{
-		"/api/v1/health":   "health_api_v1_health_get",
-		"/api/v1/services": "list_services_api_v1_services_get",
+		"/api/v1/health":         "health_api_v1_health_get",
+		"/api/v1/services":       "list_services_api_v1_services_get",
+		"/api/v1/convert":        "convert_api_v1_convert_get",
+		"/api/v1/c/{short_id}":   "open_share_api_v1_c__short_id__get",
+		"/api/v1/convert/stream": "convert_stream_api_v1_convert_stream_get",
 	} {
 		op := dig(t, spec, "paths", path, "get").(jsonObject)
 		if op["operationId"] != id {
 			t.Errorf("%s operationId = %v, want %s", path, op["operationId"], id)
 		}
-		if _, ok := op["description"]; ok {
+		if _, ok := op["description"]; ok && path != "/api/v1/convert/stream" {
 			t.Errorf("%s has an empty description", path)
 		}
+	}
+	convert := dig(t, spec, "paths", "/api/v1/convert", "get").(jsonObject)
+	if got := dig(t, convert, "responses", "200", "content", "application/json", "schema", "$ref"); got != "#/components/schemas/ConvertResponse" {
+		t.Errorf("convert response = %v", got)
+	}
+	if got := dig(t, convert, "responses", "422", "content", "application/json", "schema", "$ref"); got != "#/components/schemas/ErrorResponse" {
+		t.Errorf("convert 422 = %v", got)
+	}
+	params := map[string]jsonObject{}
+	for _, p := range convert["parameters"].([]any) {
+		params[p.(jsonObject)["name"].(string)] = p.(jsonObject)
+	}
+	if p := params["url"]; p == nil || p["in"] != "query" || p["required"] != true || p["description"] != "Music-service URL" {
+		t.Errorf("url parameter = %v", p)
+	}
+	if p := params["targets"]; p == nil || p["required"] == true || !slices.Contains(stringsOf(dig(t, p, "schema", "type")), "null") {
+		t.Errorf("targets parameter = %v", p)
+	}
+	if p := params["share"]; p == nil || dig(t, p, "schema", "default") != false {
+		t.Errorf("share parameter = %v", p)
+	}
+	if p := params["X-API-Key"]; p == nil || p["in"] != "header" {
+		t.Errorf("X-API-Key parameter = %v", p)
+	}
+	share := dig(t, spec, "paths", "/api/v1/c/{short_id}", "get").(jsonObject)
+	if got := dig(t, share, "tags"); !slices.Equal(stringsOf(got), []string{"share"}) {
+		t.Errorf("share tags = %v", got)
+	}
+	stream := dig(t, spec, "paths", "/api/v1/convert/stream", "get", "responses", "200").(jsonObject)
+	if _, ok := stream["content"]; ok {
+		t.Errorf("stream 200 = %v, want no content as FastAPI emitted for a StreamingResponse", stream)
 	}
 	if got := dig(t, spec, "paths", "/api/v1/health", "get", "responses", "200", "content", "application/json", "schema", "$ref"); got != "#/components/schemas/HealthResponse" {
 		t.Errorf("health response = %v", got)

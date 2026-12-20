@@ -45,6 +45,29 @@ var apiSchemas = []any{
 	models.HealthResponse{},
 }
 
+type rateLimitedParams struct {
+	APIKey *string `header:"X-API-Key"`
+}
+
+type convertParams struct {
+	URL     string  `query:"url" required:"true" description:"Music-service URL"`
+	Targets *string `query:"targets" description:"Comma-separated list of target service ids"`
+	Share   bool    `query:"share" default:"false" description:"If true, produce a share short-id"`
+	rateLimitedParams
+}
+
+type convertStreamParams struct {
+	URL string `query:"url" required:"true" description:"Music-service URL"`
+	rateLimitedParams
+}
+
+type shareParams struct {
+	ShortID string `path:"short_id"`
+	rateLimitedParams
+}
+
+var validationError = apiResponse{Status: http.StatusUnprocessableEntity, Body: models.ErrorResponse{}, Description: "Validation Error"}
+
 var apiOperations = []apiOperation{
 	{
 		Method:    http.MethodGet,
@@ -61,6 +84,34 @@ var apiOperations = []apiOperation{
 		Summary:   "List Services",
 		Tags:      []string{"services"},
 		Responses: []apiResponse{{Status: http.StatusOK, Body: models.ServicesResponse{}}},
+	},
+	{
+		Method:      http.MethodGet,
+		Path:        "/api/v1/convert/stream",
+		ID:          "convert_stream_api_v1_convert_stream_get",
+		Summary:     "Convert Stream",
+		Description: "Server-sent events: `source`, one `target` per service as it answers, then\n`done` with the same body as `/convert`.",
+		Tags:        []string{"convert"},
+		Request:     convertStreamParams{},
+		Responses:   []apiResponse{{Status: http.StatusOK}, validationError},
+	},
+	{
+		Method:    http.MethodGet,
+		Path:      "/api/v1/convert",
+		ID:        "convert_api_v1_convert_get",
+		Summary:   "Convert",
+		Tags:      []string{"convert"},
+		Request:   convertParams{},
+		Responses: []apiResponse{{Status: http.StatusOK, Body: models.ConvertResponse{}}, validationError},
+	},
+	{
+		Method:    http.MethodGet,
+		Path:      "/api/v1/c/{short_id}",
+		ID:        "open_share_api_v1_c__short_id__get",
+		Summary:   "Open Share",
+		Tags:      []string{"share"},
+		Request:   shareParams{},
+		Responses: []apiResponse{{Status: http.StatusOK, Body: models.ConvertResponse{}}, validationError},
 	},
 }
 
