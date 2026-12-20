@@ -1,0 +1,66 @@
+name: backend-go
+
+on:
+  pull_request:
+    paths:
+      - "backend-go/**"
+      - ".github/workflows/backend-go.yml"
+  push:
+    branches: [master]
+    paths:
+      - "backend-go/**"
+      - ".github/workflows/backend-go.yml"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-go
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: linkhop
+          POSTGRES_PASSWORD: linkhop
+          POSTGRES_DB: linkhop
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U linkhop -d linkhop"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend-go/go.mod
+          cache-dependency-path: backend-go/go.sum
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Check formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Test
+        env:
+          LINKHOP_TEST_DATABASE_URL: postgres://linkhop:linkhop@localhost:5432/linkhop
+        run: go test -race -count=1 ./...
+
+      - name: Build image
+        run: docker build -t linkhop-backend-go:ci .
