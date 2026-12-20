@@ -35,8 +35,10 @@ func (a *Adapter) Playlist(ctx context.Context, id string, limit int) (*adapters
 	}
 
 	contents := navList(playlistShelf(data), "contents")
-	entries, _ := playlistEntries(contents)
-	for token := continuationToken(contents); token != "" && len(entries) < limit; {
+	entries, read := playlistEntries(contents)
+	seen := map[string]bool{}
+	for token := continuationToken(contents); token != "" && !seen[token] && read < limit; {
+		seen[token] = true
 		page, err := a.post(ctx, "browse", map[string]any{"continuation": token})
 		if err != nil {
 			return nil, err
@@ -46,6 +48,7 @@ func (a *Adapter) Playlist(ctx context.Context, id string, limit int) (*adapters
 		if items == 0 {
 			break
 		}
+		read += items
 		entries = append(entries, parsed...)
 		token = continuationToken(more)
 	}

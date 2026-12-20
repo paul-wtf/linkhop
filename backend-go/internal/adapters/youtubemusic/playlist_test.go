@@ -3,6 +3,7 @@ package youtubemusic
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"testing"
@@ -274,6 +275,53 @@ func TestPlaylistReadsPastAPageOfDeletedSongs(t *testing.T) {
 	}
 	if n := len(rec.calls("/youtubei/v1/browse")); n != 3 {
 		t.Errorf("browse calls = %d, want 3", n)
+	}
+}
+
+func TestPlaylistStopsWhenDeletedSongsRepeatTheirToken(t *testing.T) {
+	first := browsePage(t, syntheticHeader, listItem("aaaaaaaaaa1", "One", "A", "X", "3:05"), continuationItem("loop"))
+	again := continuationPage(t, listItem("", "Song deleted", "B", "Y", "1:00"), continuationItem("loop"))
+	a, rec := newFakeYTM(t, nil, map[string]http.HandlerFunc{
+		"POST /youtubei/v1/browse": func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]any
+			json.NewDecoder(r.Body).Decode(&body)
+			if body["continuation"] == nil {
+				w.Write([]byte(first))
+				return
+			}
+			w.Write([]byte(again))
+		},
+	})
+	got, err := a.Playlist(context.Background(), "PLloop", 50)
+	if err != nil || got == nil {
+		t.Fatalf("Playlist = %v, %v", got, err)
+	}
+	if n := len(rec.calls("/youtubei/v1/browse")); n != 2 {
+		t.Errorf("browse calls = %d, want 2", n)
+	}
+}
+
+func TestPlaylistStopsAfterLimitItemsOfDeletedSongs(t *testing.T) {
+	first := browsePage(t, syntheticHeader, listItem("aaaaaaaaaa1", "One", "A", "X", "3:05"), continuationItem("tok0"))
+	calls := 0
+	a, rec := newFakeYTM(t, nil, map[string]http.HandlerFunc{
+		"POST /youtubei/v1/browse": func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]any
+			json.NewDecoder(r.Body).Decode(&body)
+			if body["continuation"] == nil {
+				w.Write([]byte(first))
+				return
+			}
+			calls++
+			w.Write([]byte(continuationPage(t, listItem("", "Song deleted", "B", "Y", "1:00"), continuationItem(fmt.Sprintf("tok%d", calls)))))
+		},
+	})
+	got, err := a.Playlist(context.Background(), "PLdeep", 5)
+	if err != nil || got == nil {
+		t.Fatalf("Playlist = %v, %v", got, err)
+	}
+	if n := len(rec.calls("/youtubei/v1/browse")); n != 5 {
+		t.Errorf("browse calls = %d, want 5 (one page and four deleted songs reach the limit)", n)
 	}
 }
 
