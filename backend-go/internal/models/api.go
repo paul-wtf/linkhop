@@ -61,11 +61,11 @@ type CacheInfo struct {
 }
 
 type ConvertResponse struct {
-	Source  SourceContent           `json:"source"`
-	Targets map[string]TargetResult `json:"targets"`
-	Cache   CacheInfo               `json:"cache"`
-	Share   *ShareInfo              `json:"share"`
-	Opens   *int                    `json:"opens"`
+	Source  SourceContent `json:"source"`
+	Targets TargetMap     `json:"targets"`
+	Cache   CacheInfo     `json:"cache"`
+	Share   *ShareInfo    `json:"share"`
+	Opens   *int          `json:"opens"`
 }
 
 type SearchResult struct {
@@ -79,7 +79,7 @@ type SearchResult struct {
 }
 
 type SearchResponse struct {
-	Result []SearchResult `json:"result"`
+	Results []SearchResult `json:"results"`
 }
 
 type ServiceInfo struct {
@@ -88,8 +88,8 @@ type ServiceInfo struct {
 	Capabilities []ContentType `json:"capabilities"`
 }
 
-type ServiceResponse struct {
-	Result []ServiceResponse `json:"result"`
+type ServicesResponse struct {
+	Services []ServiceInfo `json:"services"`
 }
 
 type HealthResponse struct {
@@ -111,7 +111,7 @@ type BatchConvertRequest struct {
 	URLs    []string `json:"urls"`
 	Text    *string  `json:"text"`
 	Targets []string `json:"targets"`
-	Share   *bool    `json:"share"`
+	Share   bool     `json:"share"`
 }
 
 type BatchConvertItem struct {
