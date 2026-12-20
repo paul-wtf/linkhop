@@ -1,0 +1,161 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"sync"
+
+	"github.com/paul-wtf/linkhop/backend-go/internal/adapters"
+	"github.com/paul-wtf/linkhop/backend-go/internal/apikeys"
+	"github.com/paul-wtf/linkhop/backend-go/internal/apperr"
+	"github.com/paul-wtf/linkhop/backend-go/internal/cache"
+	"github.com/paul-wtf/linkhop/backend-go/internal/config"
+	"github.com/paul-wtf/linkhop/backend-go/internal/db"
+	"github.com/paul-wtf/linkhop/backend-go/internal/metrics"
+	"github.com/paul-wtf/linkhop/backend-go/internal/models"
+	"github.com/paul-wtf/linkhop/backend-go/internal/ratelimit"
+)
+
+type ShareStore interface {
+	GetOrCreateShortID(ctx context.Context, src db.ConversionSource) (string, error)
+	LookupConversion(ctx context.Context, shortID string) (db.Conversion, error)
+	PeekConversion(ctx context.Context, shortID string) (db.Conversion, error)
+}
+
+type KeyVerifier interface {
+	Verify(ctx context.Context, presented string) (*db.APIKey, error)
+}
+
+var (
+	_ ShareStore  = (*db.Queries)(nil)
+	_ KeyVerifier = (*apikeys.Service)(nil)
+)
+
+type Deps struct {
+	Settings config.Settings
+	Adapters *adapters.Registry
+	Cache    *cache.Cache
+	Limiter  *ratelimit.Limiter
+	Keys     KeyVerifier
+	Shares   ShareStore
+	PingDB   func(context.Context) error
+	HTTP     *http.Client
+	Metrics  *metrics.Registry
+	Logger   *slog.Logger
+	Version  string
+}
+
+type Server struct {
+	Deps
+
+	mux     *http.ServeMux
+	root    http.Handler
+	proxies proxyTrust
+	cors    corsPolicy
+	spec    func() ([]byte, error)
+	wg      sync.WaitGroup
+}
+
+func New(d Deps) *Server {
+	if d.Logger == nil {
+		d.Logger = slog.New(slog.DiscardHandler)
+	}
+	if d.Metrics == nil {
+		d.Metrics = metrics.New()
+	}
+	s := &Server{
+		Deps:    d,
+		mux:     http.NewServeMux(),
+		proxies: newProxyTrust(d.Settings.ForwardedAllowIPs),
+		cors:    newCORSPolicy(d.Settings.CORSAllowOrigins),
+		spec:    sync.OnceValues(func() ([]byte, error) { return Spec(d.Version) }),
+	}
+	s.routes()
+	s.root = s.proxyHeaders(s.requestID(s.accessLog(s.corsHeaders(s.mux))))
+	return s
+}
+
+func (s *Server) routes() {
+	s.handle("GET /api/v1/health", s.health)
+	s.handle("GET /api/v1/services", s.services)
+	s.handle("GET /api/v1/metrics", s.metrics)
+	s.handle("GET /api/v1/opensearch.xml", s.openSearch)
+	s.handle("GET /api/v1/openapi.json", s.openAPI)
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.root.ServeHTTP(w, r)
+}
+
+func (s *Server) Wait() {
+	s.wg.Wait()
+}
+
+type handler func(w http.ResponseWriter, r *http.Request) error
+
+type route struct {
+	rateLimited bool
+}
+
+type routeOpt func(*route)
+
+func withRateLimit() routeOpt {
+	return func(rt *route) { rt.rateLimited = true }
+}
+
+func (s *Server) handle(pattern string, h handler, opts ...routeOpt) {
+	var rt route
+	for _, opt := range opts {
+		opt(&rt)
+	}
+	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		if rt.rateLimited {
+			if err := s.enforceRateLimit(w, r); err != nil {
+				s.writeError(w, r, err)
+				return
+			}
+		}
+		if err := h(w, r); err != nil {
+			s.writeError(w, r, err)
+		}
+	})
+}
+
+func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	status, body, headers := apperr.Classify(err)
+	rec, ok := w.(*responseRecorder)
+	started := ok && rec.status != 0
+	switch {
+	case status == http.StatusInternalServerError:
+		body.Message = "internal server error"
+		level, msg := slog.LevelError, "request failed"
+		if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
+			level, msg = slog.LevelInfo, "request aborted"
+		}
+		s.Logger.Log(r.Context(), level, msg, "method", r.Method, "path", r.URL.Path, "error", err)
+	case started:
+		s.Logger.ErrorContext(r.Context(), "error after response started", "method", r.Method, "path", r.URL.Path, "error", err)
+	}
+	if started {
+		return
+	}
+	for name, value := range headers {
+		w.Header().Set(name, value)
+	}
+	if err := writeJSON(w, status, models.ErrorResponse{Error: body}); err != nil {
+		s.Logger.ErrorContext(r.Context(), "writing error body", "error", err)
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) error {
+	body, err := models.Marshal(v)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
+	return nil
+}

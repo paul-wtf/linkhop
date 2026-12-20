@@ -1,0 +1,157 @@
+package server
+
+import (
+	"net/http"
+	"reflect"
+
+	"github.com/swaggest/jsonschema-go"
+	"github.com/swaggest/openapi-go"
+	"github.com/swaggest/openapi-go/openapi31"
+
+	"github.com/paul-wtf/linkhop/backend-go/internal/models"
+)
+
+const componentsPrefix = "#/components/schemas/"
+
+type apiResponse struct {
+	Status      int
+	Body        any
+	ContentType string
+	Description string
+}
+
+type apiOperation struct {
+	Method      string
+	Path        string
+	ID          string
+	Summary     string
+	Description string
+	Tags        []string
+	Request     any
+	Responses   []apiResponse
+}
+
+// Listed on their own so that every schema the frontend imports is in the document, whichever routes reference it.
+var apiSchemas = []any{
+	models.ConvertResponse{},
+	models.ServicesResponse{},
+	models.SearchResponse{},
+	models.BatchConvertRequest{},
+	models.BatchConvertResponse{},
+	models.PlaylistResponse{},
+	models.ErrorResponse{},
+	models.HealthResponse{},
+}
+
+var apiOperations = []apiOperation{
+	{
+		Method:    http.MethodGet,
+		Path:      "/api/v1/health",
+		ID:        "health_api_v1_health_get",
+		Summary:   "Health",
+		Tags:      []string{"health"},
+		Responses: []apiResponse{{Status: http.StatusOK, Body: models.HealthResponse{}}},
+	},
+	{
+		Method:    http.MethodGet,
+		Path:      "/api/v1/services",
+		ID:        "list_services_api_v1_services_get",
+		Summary:   "List Services",
+		Tags:      []string{"services"},
+		Responses: []apiResponse{{Status: http.StatusOK, Body: models.ServicesResponse{}}},
+	},
+}
+
+func Spec(version string) ([]byte, error) {
+	r := openapi31.NewReflector()
+	r.Spec.Info.WithTitle("linkhop").WithVersion(version)
+	r.DefaultOptions = append(r.DefaultOptions,
+		jsonschema.InterceptDefName(func(t reflect.Type, _ string) string { return t.Name() }),
+		func(rc *jsonschema.ReflectContext) { rc.EnvelopNullability = true },
+		jsonschema.InterceptProp(dropTypeBesideNullableRef),
+	)
+	r.AddTypeMapping(models.TargetMap{}, map[string]models.TargetResult{})
+	for _, literal := range []any{models.Status(""), models.HealthStatus(""), models.ConversionStatus(""), models.ContentType(""), models.MatchType("")} {
+		r.InlineDefinition(literal)
+	}
+
+	for _, v := range apiSchemas {
+		if err := addSchema(r, v); err != nil {
+			return nil, err
+		}
+	}
+	for _, op := range apiOperations {
+		if err := addOperation(r, op); err != nil {
+			return nil, err
+		}
+	}
+	return r.Spec.MarshalJSON()
+}
+
+// swaggest leaves the referenced type next to the anyOf it builds for a nullable reference, and "type": "object" would rule out null.
+func dropTypeBesideNullableRef(p jsonschema.InterceptPropParams) error {
+	if !p.Processed || p.PropertySchema == nil || len(p.PropertySchema.AnyOf) == 0 {
+		return nil
+	}
+	p.PropertySchema.Type = nil
+	for _, alt := range p.PropertySchema.AnyOf {
+		if alt.TypeObject != nil && alt.TypeObject.Ref != nil {
+			alt.TypeObject.Type = nil
+		}
+	}
+	return nil
+}
+
+func addSchema(r *openapi31.Reflector, v any) error {
+	var convErr error
+	_, err := r.Reflect(v,
+		jsonschema.RootRef,
+		jsonschema.DefinitionsPrefix(componentsPrefix),
+		jsonschema.CollectDefinitions(func(name string, s jsonschema.Schema) {
+			components := r.SpecEns().ComponentsEns()
+			if _, ok := components.Schemas[name]; ok {
+				return
+			}
+			sm, err := s.ToSchemaOrBool().ToSimpleMap()
+			if err != nil {
+				convErr = err
+				return
+			}
+			components.WithSchemasItem(name, sm)
+		}),
+	)
+	if err != nil {
+		return err
+	}
+	return convErr
+}
+
+func addOperation(r *openapi31.Reflector, op apiOperation) error {
+	oc, err := r.NewOperationContext(op.Method, op.Path)
+	if err != nil {
+		return err
+	}
+	oc.SetID(op.ID)
+	oc.SetSummary(op.Summary)
+	if op.Description != "" {
+		oc.SetDescription(op.Description)
+	}
+	oc.SetTags(op.Tags...)
+	if op.Request != nil {
+		oc.AddReqStructure(op.Request)
+	}
+	for _, resp := range op.Responses {
+		description := resp.Description
+		if description == "" && resp.Status < 300 {
+			description = "Successful Response"
+		}
+		oc.AddRespStructure(resp.Body, func(cu *openapi.ContentUnit) {
+			cu.HTTPStatus = resp.Status
+			cu.Description = description
+			if resp.ContentType != "" {
+				cu.ContentType = resp.ContentType
+			}
+		})
+	}
+	return r.AddOperation(oc)
+}

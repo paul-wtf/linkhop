@@ -16,6 +16,10 @@ const (
 	MatchMetadata MatchType = "metadata"
 )
 
+func (ContentType) Enum() []any { return []any{ContentTypeTrack, ContentTypeAlbum, ContentTypeArtist} }
+
+func (MatchType) Enum() []any { return []any{MatchISRC, MatchUPC, MatchMetadata} }
+
 type ResolvedContent struct {
 	Service     string
 	ContentType ContentType

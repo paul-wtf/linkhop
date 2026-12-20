@@ -1,0 +1,207 @@
+package server
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/paul-wtf/linkhop/backend-go/internal/models"
+)
+
+type jsonObject = map[string]any
+
+func decodeSpec(t *testing.T) jsonObject {
+	t.Helper()
+	b, err := Spec("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec jsonObject
+	if err := models.Unmarshal(b, &spec); err != nil {
+		t.Fatal(err)
+	}
+	return spec
+}
+
+func dig(t *testing.T, v any, path ...string) any {
+	t.Helper()
+	for i, key := range path {
+		obj, ok := v.(jsonObject)
+		if !ok {
+			t.Fatalf("%v is not an object", path[:i])
+		}
+		if v, ok = obj[key]; !ok {
+			t.Fatalf("%v missing", path[:i+1])
+		}
+	}
+	return v
+}
+
+func schemaOf(t *testing.T, spec jsonObject, name string) jsonObject {
+	t.Helper()
+	return dig(t, spec, "components", "schemas", name).(jsonObject)
+}
+
+func stringsOf(v any) []string {
+	var out []string
+	if list, ok := v.([]any); ok {
+		for _, item := range list {
+			if s, ok := item.(string); ok {
+				out = append(out, s)
+			}
+		}
+	}
+	if s, ok := v.(string); ok {
+		out = append(out, s)
+	}
+	return out
+}
+
+func TestSpecSchemaNames(t *testing.T) {
+	spec := decodeSpec(t)
+	if got := spec["openapi"]; got != "3.1.0" {
+		t.Errorf("openapi = %v", got)
+	}
+	if got := dig(t, spec, "info", "title"); got != "linkhop" {
+		t.Errorf("title = %v", got)
+	}
+	if got := dig(t, spec, "info", "version"); got != "test" {
+		t.Errorf("version = %v", got)
+	}
+
+	want := []string{
+		"ConvertResponse", "ServicesResponse", "ServiceInfo", "TargetResult", "SearchResponse",
+		"SearchResult", "BatchConvertItem", "BatchConvertResponse", "BatchConvertRequest",
+		"PlaylistMeta", "PlaylistTrackResult", "PlaylistResponse", "SourceContent", "CacheInfo",
+		"ShareInfo", "ErrorBody", "HealthResponse", "ErrorResponse",
+	}
+	var got []string
+	for name := range dig(t, spec, "components", "schemas").(jsonObject) {
+		got = append(got, name)
+	}
+	if slices.Sort(got); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+		t.Errorf("schemas = %v, want %v", got, want)
+	}
+
+	targets := dig(t, schemaOf(t, spec, "ConvertResponse"), "properties", "targets").(jsonObject)
+	if got := stringsOf(targets["type"]); !slices.Equal(got, []string{"object"}) {
+		t.Errorf("targets type = %v, want object", got)
+	}
+	if got := dig(t, targets, "additionalProperties", "$ref"); got != "#/components/schemas/TargetResult" {
+		t.Errorf("targets additionalProperties = %v", got)
+	}
+
+	alternatives := dig(t, schemaOf(t, spec, "TargetResult"), "properties", "alternatives").(jsonObject)
+	if got := stringsOf(alternatives["type"]); !slices.Contains(got, "array") || !slices.Contains(got, "null") {
+		t.Errorf("alternatives type = %v, want array and null", got)
+	}
+	if got := dig(t, alternatives, "items", "$ref"); got != "#/components/schemas/TargetResult" {
+		t.Errorf("alternatives items = %v", got)
+	}
+}
+
+func TestSpecFollowsPydanticRequiredAndNullable(t *testing.T) {
+	spec := decodeSpec(t)
+
+	required := func(schema string) []string {
+		return stringsOf(schemaOf(t, spec, schema)["required"])
+	}
+	prop := func(schema, name string) jsonObject {
+		return dig(t, schemaOf(t, spec, schema), "properties", name).(jsonObject)
+	}
+
+	wantRequired := map[string][]string{
+		"SourceContent":        {"service", "type", "id", "url", "title", "artists"},
+		"TargetResult":         {"status"},
+		"ConvertResponse":      {"source", "targets", "cache"},
+		"SearchResult":         {"service", "type", "url", "title", "artists"},
+		"ServiceInfo":          {"id", "name", "capabilities"},
+		"HealthResponse":       {"status", "redis", "postgres"},
+		"ErrorBody":            {"code", "message"},
+		"BatchConvertRequest":  nil,
+		"BatchConvertItem":     {"url", "status"},
+		"BatchConvertResponse": {"items"},
+		"PlaylistMeta":         {"service", "id", "url", "title", "total_tracks", "limit"},
+		"PlaylistTrackResult":  {"index", "url", "title", "artists", "status"},
+		"PlaylistResponse":     {"playlist", "tracks"},
+	}
+	for schema, want := range wantRequired {
+		got := slices.Sorted(slices.Values(required(schema)))
+		if !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+			t.Errorf("%s required = %v, want %v", schema, got, want)
+		}
+	}
+
+	if got := stringsOf(prop("SourceContent", "artists")["type"]); !slices.Equal(got, []string{"array"}) {
+		t.Errorf("SourceContent.artists type = %v, want array only", got)
+	}
+	if got := stringsOf(prop("SourceContent", "album")["type"]); !slices.Contains(got, "null") {
+		t.Errorf("SourceContent.album type = %v, want nullable", got)
+	}
+	if got := prop("SourceContent", "artwork")["default"]; got != "" {
+		t.Errorf("SourceContent.artwork default = %#v, want empty string", got)
+	}
+	if got := prop("BatchConvertRequest", "share")["default"]; got != false {
+		t.Errorf("BatchConvertRequest.share default = %#v, want false", got)
+	}
+
+	share := prop("ConvertResponse", "share")
+	var refs, nulls int
+	alternativesOf, _ := share["anyOf"].([]any)
+	for _, alt := range alternativesOf {
+		switch {
+		case alt.(jsonObject)["$ref"] == "#/components/schemas/ShareInfo":
+			refs++
+		case alt.(jsonObject)["type"] == "null":
+			nulls++
+		}
+	}
+	if refs != 1 || nulls != 1 {
+		t.Errorf("ConvertResponse.share = %v, want anyOf ShareInfo and null", share)
+	}
+	for _, p := range []jsonObject{share, prop("BatchConvertItem", "result"), prop("PlaylistTrackResult", "error")} {
+		if _, ok := p["type"]; ok {
+			t.Errorf("nullable reference %v has a type beside anyOf, which rules out null", p)
+		}
+		alts, _ := p["anyOf"].([]any)
+		for _, alt := range alts {
+			if o := alt.(jsonObject); o["$ref"] != nil && o["type"] != nil {
+				t.Errorf("reference %v carries a type", o)
+			}
+		}
+	}
+
+	if got := stringsOf(prop("TargetResult", "status")["enum"]); !slices.Equal(got, []string{"ok", "ok_low", "not_found", "error"}) {
+		t.Errorf("TargetResult.status enum = %v", got)
+	}
+	match := prop("TargetResult", "match")
+	if enum, _ := match["enum"].([]any); len(enum) != 4 || !slices.Contains(enum, nil) {
+		t.Errorf("TargetResult.match enum = %v, want three values and null", enum)
+	}
+	if got := stringsOf(dig(t, prop("ServiceInfo", "capabilities"), "items", "enum")); !slices.Equal(got, []string{"track", "album", "artist"}) {
+		t.Errorf("ServiceInfo.capabilities items enum = %v", got)
+	}
+}
+
+func TestSpecOperations(t *testing.T) {
+	spec := decodeSpec(t)
+	for path, id := range map[string]string{
+		"/api/v1/health":   "health_api_v1_health_get",
+		"/api/v1/services": "list_services_api_v1_services_get",
+	} {
+		op := dig(t, spec, "paths", path, "get").(jsonObject)
+		if op["operationId"] != id {
+			t.Errorf("%s operationId = %v, want %s", path, op["operationId"], id)
+		}
+		if _, ok := op["description"]; ok {
+			t.Errorf("%s has an empty description", path)
+		}
+	}
+	if got := dig(t, spec, "paths", "/api/v1/health", "get", "responses", "200", "content", "application/json", "schema", "$ref"); got != "#/components/schemas/HealthResponse" {
+		t.Errorf("health response = %v", got)
+	}
+	for _, hidden := range []string{"/api/v1/metrics", "/api/v1/opensearch.xml", "/api/v1/openapi.json"} {
+		if _, ok := dig(t, spec, "paths").(jsonObject)[hidden]; ok {
+			t.Errorf("%s is in the spec; FastAPI hid it", hidden)
+		}
+	}
+}
