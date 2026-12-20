@@ -46,6 +46,8 @@ type Deps struct {
 	Metrics  *metrics.Registry
 	Logger   *slog.Logger
 	Version  string
+
+	DiscordAPI string
 }
 
 type Server struct {
@@ -103,6 +105,7 @@ func (s *Server) routes() {
 	s.handle("GET /c/{short_id}", s.sharePage)
 	s.handle("GET /go/{service}", s.goRoute, withRateLimit())
 	s.handle("GET /match", s.matchRedirect, withRateLimit())
+	s.handle("POST /api/v1/discord/interactions", s.discordInteractions)
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,43 @@
+[
+  {
+    "contexts": [
+      0,
+      1,
+      2
+    ],
+    "description": "Find a music link or search query on the other streaming services",
+    "description_localizations": {
+      "de": "Einen Musik-Link oder Suchbegriff bei den anderen Diensten finden"
+    },
+    "integration_types": [
+      0,
+      1
+    ],
+    "name": "linkhop",
+    "options": [
+      {
+        "description": "Music link, ISRC/UPC, or search query",
+        "description_localizations": {
+          "de": "Musik-Link, ISRC/UPC oder Suchbegriff"
+        },
+        "name": "link",
+        "required": true,
+        "type": 3
+      }
+    ],
+    "type": 1
+  },
+  {
+    "contexts": [
+      0,
+      1,
+      2
+    ],
+    "integration_types": [
+      0,
+      1
+    ],
+    "name": "linkhop",
+    "type": 3
+  }
+]
