@@ -84,6 +84,11 @@ type playlistParams struct {
 	rateLimitedParams
 }
 
+type oembedParams struct {
+	URL    string `query:"url" required:"true" description:"Share page URL (/c/<short_id>)"`
+	Format string `query:"format" default:"json"`
+}
+
 type shareParams struct {
 	ShortID string `path:"short_id"`
 	rateLimitedParams
@@ -181,6 +186,15 @@ var apiOperations = []apiOperation{
 		Tags:      []string{"search"},
 		Request:   searchParams{},
 		Responses: []apiResponse{{Status: http.StatusOK, Body: models.SearchResponse{}}, validationError},
+	},
+	{
+		Method:    http.MethodGet,
+		Path:      "/api/v1/oembed",
+		ID:        "oembed_api_v1_oembed_get",
+		Summary:   "Oembed",
+		Tags:      []string{"share"},
+		Request:   oembedParams{},
+		Responses: []apiResponse{{Status: http.StatusOK, Body: map[string]any{}}, validationError},
 	},
 }
 

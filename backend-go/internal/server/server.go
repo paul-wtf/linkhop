@@ -56,6 +56,7 @@ type Server struct {
 	proxies proxyTrust
 	cors    corsPolicy
 	spec    func() ([]byte, error)
+	shell   shellCache
 	wg      sync.WaitGroup
 }
 
@@ -96,6 +97,9 @@ func (s *Server) routes() {
 	s.handle("POST /api/v1/convert/batch", s.batchRoute, withRateLimit())
 	s.handle("GET /api/v1/playlist/stream", s.playlistStream, withRateLimit())
 	s.handle("GET /api/v1/playlist", s.playlistRoute, withRateLimit())
+	s.handle("GET /api/v1/oembed", s.oembed)
+	s.handle("GET /c/{short_id}/og.png", s.shareOGImage)
+	s.handle("GET /c/{short_id}", s.sharePage)
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {

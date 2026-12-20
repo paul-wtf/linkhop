@@ -340,4 +340,33 @@ func TestSpecOperations(t *testing.T) {
 			t.Errorf("%s is in the spec; FastAPI hid it", hidden)
 		}
 	}
+	for _, hidden := range []string{"/c/{short_id}", "/c/{short_id}/og.png"} {
+		if _, ok := dig(t, spec, "paths").(jsonObject)[hidden]; ok {
+			t.Errorf("%s is in the spec; FastAPI hid it", hidden)
+		}
+	}
+}
+
+func TestSpecListsOEmbed(t *testing.T) {
+	op := dig(t, decodeSpec(t), "paths", "/api/v1/oembed", "get").(jsonObject)
+	if op["operationId"] != "oembed_api_v1_oembed_get" || op["summary"] != "Oembed" || !slices.Equal(stringsOf(op["tags"]), []string{"share"}) {
+		t.Errorf("oembed = %v", op)
+	}
+	params := queryParams(t, op)
+	if p := params["url"]; p == nil || p["in"] != "query" || p["required"] != true || p["description"] != "Share page URL (/c/<short_id>)" {
+		t.Errorf("url parameter = %v", p)
+	}
+	if p := params["format"]; p == nil || p["required"] == true || dig(t, p, "schema", "default") != "json" {
+		t.Errorf("format parameter = %v", p)
+	}
+	if _, ok := params["X-API-Key"]; ok || len(params) != 2 {
+		t.Errorf("oembed parameters = %v, want url and format only", params)
+	}
+	body := dig(t, op, "responses", "200", "content", "application/json", "schema").(jsonObject)
+	if got := stringsOf(body["type"]); !slices.Equal(got, []string{"object"}) {
+		t.Errorf("oembed response type = %v", got)
+	}
+	if got := dig(t, op, "responses", "422", "content", "application/json", "schema", "$ref"); got != "#/components/schemas/ErrorResponse" {
+		t.Errorf("oembed 422 = %v", got)
+	}
 }
