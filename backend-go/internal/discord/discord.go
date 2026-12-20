@@ -7,9 +7,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/models"
@@ -59,9 +61,9 @@ var texts = map[string]map[string]string{
 
 func Texts(locale string) map[string]string {
 	if strings.HasPrefix(locale, "de") {
-		return texts["de"]
+		return maps.Clone(texts["de"])
 	}
-	return texts["en"]
+	return maps.Clone(texts["en"])
 }
 
 func everywhere(command map[string]any) map[string]any {
@@ -198,22 +200,10 @@ func Components(c *models.ConvertResponse, shareLabel string, serviceName func(s
 	buttons = buttons[:min(len(buttons), maxButtons)]
 
 	var rows []map[string]any
-	for row := range sliceChunks(buttons, rowWidth) {
+	for row := range slices.Chunk(buttons, rowWidth) {
 		rows = append(rows, map[string]any{"type": 1, "components": row})
 	}
 	return rows
-}
-
-func sliceChunks[T any](s []T, n int) func(yield func([]T) bool) {
-	return func(yield func([]T) bool) {
-		for len(s) > 0 {
-			k := min(n, len(s))
-			if !yield(s[:k:k]) {
-				return
-			}
-			s = s[k:]
-		}
-	}
 }
 
 func PutCommands(ctx context.Context, client *http.Client, apiBase, appID, token, guildID string, commands []map[string]any) error {

@@ -217,6 +217,27 @@ func TestDiscordRefusesRequestsNotSignedByTheApplication(t *testing.T) {
 	}
 }
 
+func TestDiscordChecksTheSignatureBeforeParsingTheBody(t *testing.T) {
+	e := newDiscordEnv(t)
+	_, other, _ := ed25519.GenerateKey(rand.Reader)
+	unsigned := httptest.NewRequest(http.MethodPost, interactionsPath, strings.NewReader("nope"))
+	tests := []struct {
+		name   string
+		req    *http.Request
+		status int
+		code   string
+	}{
+		{"unsigned", unsigned, http.StatusUnauthorized, "invalid_signature"},
+		{"other key", signedRequest("nope", other), http.StatusUnauthorized, "invalid_signature"},
+		{"signed by the application", signedRequest("nope", e.priv), http.StatusBadRequest, "unsupported_interaction"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			wantErrorCode(t, e.do(tc.req), tc.status, tc.code)
+		})
+	}
+}
+
 func TestDiscordReadsAtMostOneMebibyteOfTheBody(t *testing.T) {
 	e := newDiscordEnv(t)
 	body := marshal(t, map[string]any{"type": 1, "padding": strings.Repeat("x", 1<<20)})

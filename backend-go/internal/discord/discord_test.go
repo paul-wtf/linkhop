@@ -103,7 +103,6 @@ func canonical(t *testing.T, v any) any {
 	return out
 }
 
-// testdata/commands.json is the JSON dump of COMMANDS in backend/src/linkhop/routes/discord.py. fastapi is not installed here, so the literal was evaluated from the source file with ast.
 func TestCommandsMatchPython(t *testing.T) {
 	raw, err := os.ReadFile("testdata/commands.json")
 	if err != nil {
@@ -129,6 +128,10 @@ func TestTexts(t *testing.T) {
 		if got := discord.Texts(locale)["share_button"]; got != want {
 			t.Errorf("Texts(%q)[share_button] = %q, want %q", locale, got, want)
 		}
+	}
+	discord.Texts("de")["share_button"] = "changed"
+	if got := discord.Texts("de")["share_button"]; got != "Alle Dienste" {
+		t.Errorf("a caller changed the shared texts: %q", got)
 	}
 	for _, locale := range []string{"de", "en"} {
 		texts := discord.Texts(locale)
