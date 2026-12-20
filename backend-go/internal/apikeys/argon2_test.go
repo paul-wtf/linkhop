@@ -2,6 +2,7 @@ package apikeys
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -77,11 +78,10 @@ func TestHashFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const prefix = "$argon2id$v=19$m=65536,t=3,p=4$"
-	if !strings.HasPrefix(enc, prefix) {
-		t.Fatalf("hash %q lacks prefix %q", enc, prefix)
+	if !strings.HasPrefix(enc, "$argon2id$v=19$m=65536,t=3,p=4$") || !strings.HasPrefix(enc, wantHashPrefix) {
+		t.Fatalf("hash %q lacks prefix %q", enc, wantHashPrefix)
 	}
-	parts := strings.Split(enc[len(prefix):], "$")
+	parts := strings.Split(enc[len(wantHashPrefix):], "$")
 	if len(parts) != 2 {
 		t.Fatalf("hash %q: want salt and hash after the parameters", enc)
 	}
@@ -91,6 +91,37 @@ func TestHashFormat(t *testing.T) {
 	}
 	if strings.Contains(parts[0]+parts[1], "=") {
 		t.Fatalf("salt and hash in %q are padded", enc)
+	}
+}
+
+func encodeHash(memory, iterations, threads, saltLen, sumLen int) string {
+	return fmt.Sprintf("$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s", memory, iterations, threads,
+		base64.RawStdEncoding.EncodeToString(make([]byte, saltLen)),
+		base64.RawStdEncoding.EncodeToString(make([]byte, sumLen)))
+}
+
+func TestParseHashAcceptsTheLimits(t *testing.T) {
+	memory, iterations, threads, salt, sum, err := parseHash(encodeHash(1<<20, 16, 255, 1024, 1024))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if memory != 1<<20 || iterations != 16 || threads != 255 || len(salt) != 1024 || len(sum) != 1024 {
+		t.Fatalf("parsed m=%d t=%d p=%d salt=%d digest=%d", memory, iterations, threads, len(salt), len(sum))
+	}
+}
+
+func TestParseHashRejectsValuesAboveTheLimits(t *testing.T) {
+	for name, enc := range map[string]string{
+		"memory above 1 GiB":      encodeHash(1<<20+1, 3, 4, 16, 32),
+		"iterations above 16":     encodeHash(65536, 17, 4, 16, 32),
+		"digest above 1024 bytes": encodeHash(65536, 3, 4, 16, 1025),
+		"salt above 1024 bytes":   encodeHash(65536, 3, 4, 1025, 32),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, _, _, _, _, err := parseHash(enc); !errors.Is(err, errInvalidHash) {
+				t.Fatalf("parseHash error = %v, want errInvalidHash", err)
+			}
+		})
 	}
 }
 

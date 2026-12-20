@@ -18,8 +18,21 @@ const (
 	maxKeyLen    = 128
 	alphabet     = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
-	// Same cost parameters as hashKey, so a prefix miss takes as long as a hit.
-	dummyHash = "$argon2id$v=19$m=65536,t=3,p=4$wJhLMZy1vtSB/lbTC5g7ww$haxEkXHsj2Z2mb6dkWMP25g84lVzP989NYzbYOomT4s"
+	// Each verification holds hashMemory KiB, so this caps memory at 4 x 64 MiB.
+	maxConcurrentHashes = 4
+)
+
+var (
+	hashSlots = make(chan struct{}, maxConcurrentHashes)
+
+	// Hashed with hashKey's parameters, so a prefix miss takes as long as a hit.
+	dummyHash = func() string {
+		h, err := hashKey("dummy")
+		if err != nil {
+			panic(err)
+		}
+		return h
+	}()
 )
 
 type Store interface {
@@ -28,6 +41,8 @@ type Store interface {
 	RevokeAPIKey(ctx context.Context, id string) (int64, error)
 	ListAPIKeys(ctx context.Context) ([]db.APIKey, error)
 }
+
+var _ Store = (*db.Queries)(nil)
 
 type Service struct {
 	store  Store
@@ -71,13 +86,13 @@ func (s *Service) Verify(ctx context.Context, presented string) (*db.APIKey, err
 	prefix := string([]rune(presented)[:KeyPrefixLen])
 	row, err := s.store.GetActiveAPIKeyByPrefix(ctx, prefix)
 	if errors.Is(err, pgx.ErrNoRows) {
-		_, _ = s.verify(dummyHash, presented)
-		return nil, nil
+		_, err := s.verifyBounded(ctx, dummyHash, presented)
+		return nil, err
 	}
 	if err != nil {
 		return nil, err
 	}
-	ok, err := s.verify(row.KeyHash, presented)
+	ok, err := s.verifyBounded(ctx, row.KeyHash, presented)
 	if err != nil {
 		return nil, err
 	}
@@ -85,6 +100,16 @@ func (s *Service) Verify(ctx context.Context, presented string) (*db.APIKey, err
 		return nil, nil
 	}
 	return &row, nil
+}
+
+func (s *Service) verifyBounded(ctx context.Context, encoded, plain string) (bool, error) {
+	select {
+	case hashSlots <- struct{}{}:
+		defer func() { <-hashSlots }()
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
+	return s.verify(encoded, plain)
 }
 
 func (s *Service) Revoke(ctx context.Context, id string) (int64, error) {

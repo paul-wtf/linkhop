@@ -2,8 +2,12 @@ package apikeys
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -13,12 +17,17 @@ import (
 	"github.com/paul-wtf/linkhop/backend-go/internal/db"
 )
 
+var wantHashPrefix = fmt.Sprintf("$argon2id$v=19$m=%d,t=%d,p=%d$", hashMemory, hashTime, hashThreads)
+
 type fakeStore struct {
+	mu       sync.Mutex
 	rows     []db.APIKey
 	prefixes []string
 }
 
 func (f *fakeStore) CreateAPIKey(_ context.Context, arg db.CreateAPIKeyParams) (db.APIKey, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	row := db.APIKey{
 		ID:                arg.ID,
 		KeyPrefix:         arg.KeyPrefix,
@@ -32,6 +41,8 @@ func (f *fakeStore) CreateAPIKey(_ context.Context, arg db.CreateAPIKeyParams) (
 }
 
 func (f *fakeStore) GetActiveAPIKeyByPrefix(_ context.Context, prefix string) (db.APIKey, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.prefixes = append(f.prefixes, prefix)
 	for _, r := range f.rows {
 		if r.KeyPrefix == prefix && r.RevokedAt == nil {
@@ -42,6 +53,8 @@ func (f *fakeStore) GetActiveAPIKeyByPrefix(_ context.Context, prefix string) (d
 }
 
 func (f *fakeStore) RevokeAPIKey(_ context.Context, id string) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	for i := range f.rows {
 		if f.rows[i].ID == id {
 			f.rows[i].RevokedAt = new(time.Now())
@@ -52,6 +65,8 @@ func (f *fakeStore) RevokeAPIKey(_ context.Context, id string) (int64, error) {
 }
 
 func (f *fakeStore) ListAPIKeys(context.Context) ([]db.APIKey, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return append([]db.APIKey(nil), f.rows...), nil
 }
 
@@ -78,7 +93,7 @@ func TestCreateReturnsKeyWithPrefix(t *testing.T) {
 	if key.Note == nil || *key.Note != "paul" || key.RateLimitOverride == nil || *key.RateLimitOverride != 7 {
 		t.Fatalf("note and override not stored: %+v", key)
 	}
-	if strings.Contains(key.KeyHash, plain) || !strings.HasPrefix(key.KeyHash, "$argon2id$v=19$m=65536,t=3,p=4$") {
+	if strings.Contains(key.KeyHash, plain) || !strings.HasPrefix(key.KeyHash, wantHashPrefix) {
 		t.Fatalf("stored hash %q is not an argon2id hash of the key", key.KeyHash)
 	}
 	if len(st.rows) != 1 {
@@ -252,7 +267,117 @@ func TestVerifyRunsArgon2OnUnknownPrefix(t *testing.T) {
 	if len(hashes) != 1 {
 		t.Fatalf("argon2 ran %d times for a prefix miss, want 1", len(hashes))
 	}
-	if !strings.HasPrefix(hashes[0], "$argon2id$v=19$m=65536,t=3,p=4$") {
-		t.Fatalf("dummy hash %q does not use the real hashes' cost parameters", hashes[0])
+	if !strings.HasPrefix(hashes[0], wantHashPrefix) {
+		t.Fatalf("dummy hash %q does not use the real hashes' cost parameters %q", hashes[0], wantHashPrefix)
+	}
+}
+
+func fillHashSlots(t *testing.T) {
+	t.Helper()
+	for range maxConcurrentHashes {
+		hashSlots <- struct{}{}
+	}
+	t.Cleanup(func() {
+		for range maxConcurrentHashes {
+			<-hashSlots
+		}
+	})
+}
+
+func TestVerifyGivesUpWhileWaitingForAHashSlot(t *testing.T) {
+	svc, _ := newTestService()
+	plain, _, err := svc.Create(t.Context(), new("x"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hashed atomic.Int32
+	svc.verify = func(encoded, plain string) (bool, error) {
+		hashed.Add(1)
+		return verifyKey(encoded, plain)
+	}
+	fillHashSlots(t)
+
+	for name, presented := range map[string]string{
+		"prefix hit":  plain,
+		"prefix miss": "lhk_no_such_prefix_exists_for_sure",
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		got, err := svc.Verify(ctx, presented)
+		cancel()
+		if !errors.Is(err, context.DeadlineExceeded) || got != nil {
+			t.Fatalf("%s: Verify = %+v, %v; want nil, context deadline exceeded", name, got, err)
+		}
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := svc.Verify(ctx, plain); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled context: Verify err = %v, want context canceled", err)
+	}
+	if n := hashed.Load(); n != 0 {
+		t.Fatalf("argon2 ran %d times without a free slot, want 0", n)
+	}
+}
+
+func TestVerifyRunsAtMostFourHashesAtOnce(t *testing.T) {
+	svc, _ := newTestService()
+	plain, _, err := svc.Create(t.Context(), new("x"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var inFlight, peak atomic.Int32
+	full := make(chan struct{})
+	var fullOnce sync.Once
+	release := make(chan struct{})
+	svc.verify = func(string, string) (bool, error) {
+		n := inFlight.Add(1)
+		defer inFlight.Add(-1)
+		for {
+			p := peak.Load()
+			if n <= p || peak.CompareAndSwap(p, n) {
+				break
+			}
+		}
+		if n == maxConcurrentHashes {
+			fullOnce.Do(func() { close(full) })
+		}
+		<-release
+		return false, nil
+	}
+
+	const callers = 3 * maxConcurrentHashes
+	var wg sync.WaitGroup
+	for i := range callers {
+		presented := plain
+		if i%2 == 1 {
+			presented = fmt.Sprintf("lhk_miss%08d", i)
+		}
+		wg.Go(func() {
+			if _, err := svc.Verify(t.Context(), presented); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+
+	select {
+	case <-full:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("only %d hashes started", inFlight.Load())
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n := inFlight.Load(); n != maxConcurrentHashes {
+		t.Fatalf("%d hashes in flight with %d callers waiting, want %d", n, callers, maxConcurrentHashes)
+	}
+	close(release)
+	wg.Wait()
+	if p := peak.Load(); p != maxConcurrentHashes {
+		t.Fatalf("peak of %d hashes in flight, want %d", p, maxConcurrentHashes)
+	}
+}
+
+func TestDummyHashUsesTheCostParametersOfRealHashes(t *testing.T) {
+	if !strings.HasPrefix(dummyHash, wantHashPrefix) {
+		t.Fatalf("dummyHash %q lacks prefix %q", dummyHash, wantHashPrefix)
 	}
 }

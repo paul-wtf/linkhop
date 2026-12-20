@@ -18,6 +18,10 @@ const (
 	hashThreads = 4
 	hashKeyLen  = 32
 	hashSaltLen = 16
+
+	maxParseMemory = 1 << 20
+	maxParseTime   = 16
+	maxParseBytes  = 1024
 )
 
 var errInvalidHash = errors.New("invalid argon2id hash")
@@ -34,15 +38,15 @@ func hashKey(plain string) (string, error) {
 }
 
 func verifyKey(encoded, plain string) (bool, error) {
-	memory, time, threads, salt, want, err := parseHash(encoded)
+	memory, iterations, threads, salt, want, err := parseHash(encoded)
 	if err != nil {
 		return false, err
 	}
-	got := argon2.IDKey([]byte(plain), salt, time, memory, threads, uint32(len(want)))
+	got := argon2.IDKey([]byte(plain), salt, iterations, memory, threads, uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
 
-func parseHash(encoded string) (memory, time uint32, threads uint8, salt, sum []byte, err error) {
+func parseHash(encoded string) (memory, iterations uint32, threads uint8, salt, sum []byte, err error) {
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" || parts[2] != "v="+strconv.Itoa(argon2.Version) {
 		return 0, 0, 0, nil, nil, errInvalidHash
@@ -61,13 +65,15 @@ func parseHash(encoded string) (memory, time uint32, threads uint8, salt, sum []
 	m64, errM := strconv.ParseUint(m, 10, 32)
 	t64, errT := strconv.ParseUint(t, 10, 32)
 	p64, errP := strconv.ParseUint(p, 10, 8)
-	if errM != nil || errT != nil || errP != nil || t64 == 0 || p64 == 0 || m64 < 8*p64 {
+	if errM != nil || errT != nil || errP != nil || t64 == 0 || p64 == 0 || m64 < 8*p64 ||
+		m64 > maxParseMemory || t64 > maxParseTime {
 		return 0, 0, 0, nil, nil, errInvalidHash
 	}
 
 	salt, errSalt := base64.RawStdEncoding.DecodeString(parts[4])
 	sum, errSum := base64.RawStdEncoding.DecodeString(parts[5])
-	if errSalt != nil || errSum != nil || len(sum) == 0 {
+	if errSalt != nil || errSum != nil ||
+		len(sum) == 0 || len(sum) > maxParseBytes || len(salt) > maxParseBytes {
 		return 0, 0, 0, nil, nil, errInvalidHash
 	}
 	return uint32(m64), uint32(t64), uint8(p64), salt, sum, nil
