@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -27,6 +28,8 @@ var (
 	ldJSONRegex = regexp.MustCompile(`(?is)<script[^>]+type=["']application/ld\+json["'][^>]*>(.*?)</script>`)
 	// The digit caps keep the millisecond total inside int64.
 	durationRegex = regexp.MustCompile(`^P(?:T)?(?:(\d{1,6})H)?(?:(\d{1,6})M)?(?:(\d{1,6})S)?$`)
+	bandDataRegex = regexp.MustCompile(`data-band="([^"]*)"`)
+	ogImageRegex  = regexp.MustCompile(`<meta\s+property="og:image"\s+content="([^"]*)"`)
 )
 
 var typeCode = map[models.ContentType]string{
@@ -81,13 +84,16 @@ func (a *Adapter) Resolve(ctx context.Context, parsed adapters.ParsedURL) (*mode
 		return nil, nil
 	}
 
-	html, found, err := a.fetchPage(ctx, pageURL)
+	doc, found, err := a.fetchPage(ctx, pageURL)
 	if err != nil || !found {
 		return nil, err
 	}
 
-	ld := extractLinkedData(html)
+	ld := extractLinkedData(doc)
 	if ld == nil {
+		if parsed.Type == models.ContentTypeArtist {
+			return a.artistFromBandData(parsed, pageURL, doc), nil
+		}
 		return nil, nil
 	}
 
@@ -120,6 +126,37 @@ func (a *Adapter) Resolve(ctx context.Context, parsed adapters.ParsedURL) (*mode
 		content.DurationMS = parseDurationMS(text(ld.Duration))
 	}
 	return content, nil
+}
+
+// Artist pages carry no ld+json; og:title can read "Merch from <name>", so the name comes from data-band.
+func (a *Adapter) artistFromBandData(parsed adapters.ParsedURL, pageURL, doc string) *models.ResolvedContent {
+	m := bandDataRegex.FindStringSubmatch(doc)
+	if m == nil {
+		return nil
+	}
+	var band struct {
+		Name string `json:"name"`
+	}
+	if json.Unmarshal([]byte(html.UnescapeString(m[1])), &band) != nil {
+		return nil
+	}
+	name := strings.TrimSpace(band.Name)
+	if name == "" {
+		return nil
+	}
+	artwork := ""
+	if m := ogImageRegex.FindStringSubmatch(doc); m != nil {
+		artwork = html.UnescapeString(m[1])
+	}
+	return &models.ResolvedContent{
+		Service:     a.ServiceID(),
+		ContentType: models.ContentTypeArtist,
+		ID:          parsed.ID,
+		URL:         pageURL,
+		Title:       name,
+		Artists:     []string{name},
+		Artwork:     artwork,
+	}
 }
 
 func (a *Adapter) fetchPage(ctx context.Context, pageURL string) (string, bool, error) {
@@ -175,6 +212,10 @@ func (a *Adapter) Search(ctx context.Context, meta models.ResolvedContent, targe
 		itemURL, ok := item["url"].(string)
 		if !ok {
 			continue
+		}
+		// Fuzzysearch prefixes track and album URLs with their host a second time.
+		if i := strings.LastIndex(itemURL, "https://"); i > 0 {
+			itemURL = itemURL[i:]
 		}
 		u, err := url.Parse(itemURL)
 		if err != nil || !strings.HasSuffix(strings.ToLower(u.Hostname()), ".bandcamp.com") {

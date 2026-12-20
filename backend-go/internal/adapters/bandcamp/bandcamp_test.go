@@ -167,6 +167,57 @@ func TestResolveArtist(t *testing.T) {
 	}
 }
 
+const artistPageWithoutLD = `<html><head>
+<meta property="og:title" content="Merch from Kavinsky">
+<meta property="og:image" content="https://f4.bcbits.com/img/0026466113_23.jpg" />
+</head><body><div id="pagedata" data-band="{&quot;id&quot;:1795236007,&quot;name&quot;:&quot;Kavinsky &amp; Friends&quot;,&quot;subdomain&quot;:&quot;kavinsky&quot;}"></div></body></html>`
+
+func TestResolveArtistFallsBackToBandData(t *testing.T) {
+	a, _ := newFakeBandcamp(t, nil, map[string]http.HandlerFunc{
+		"GET kavinsky.bandcamp.com/{$}": respond(artistPageWithoutLD),
+	})
+
+	got, err := a.Resolve(context.Background(), parsedURL(models.ContentTypeArtist, "kavinsky"))
+	if err != nil || got == nil {
+		t.Fatalf("Resolve() = %v, %v", got, err)
+	}
+	if got.ContentType != models.ContentTypeArtist || got.ID != "kavinsky" || got.URL != "https://kavinsky.bandcamp.com" {
+		t.Errorf("got %+v", got)
+	}
+	if got.Title != "Kavinsky & Friends" || !slices.Equal(got.Artists, []string{"Kavinsky & Friends"}) {
+		t.Errorf("title/artists = %q/%v", got.Title, got.Artists)
+	}
+	if got.Artwork != "https://f4.bcbits.com/img/0026466113_23.jpg" {
+		t.Errorf("artwork = %q", got.Artwork)
+	}
+}
+
+func TestResolveBandDataFallbackMisses(t *testing.T) {
+	tests := map[string]struct {
+		kind models.ContentType
+		id   string
+		path string
+		body string
+	}{
+		"artist without band data":  {models.ContentTypeArtist, "kavinsky", "/{$}", `<html><meta property="og:image" content="https://f4.bcbits.com/img/1.jpg"></html>`},
+		"artist with empty name":    {models.ContentTypeArtist, "kavinsky", "/{$}", `<div data-band="{&quot;name&quot;:&quot;  &quot;}"></div>`},
+		"artist with broken data":   {models.ContentTypeArtist, "kavinsky", "/{$}", `<div data-band="{not json"></div>`},
+		"track page with band data": {models.ContentTypeTrack, "kavinsky/track/nightcall", "/track/nightcall", artistPageWithoutLD},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			a, _ := newFakeBandcamp(t, nil, map[string]http.HandlerFunc{
+				"GET kavinsky.bandcamp.com" + tc.path: respond(tc.body),
+			})
+
+			got, err := a.Resolve(context.Background(), parsedURL(tc.kind, tc.id))
+			if got != nil || err != nil {
+				t.Errorf("Resolve() = %+v, %v, want nil, nil", got, err)
+			}
+		})
+	}
+}
+
 func TestResolveTrackWithoutOptionalFields(t *testing.T) {
 	a, _ := newFakeBandcamp(t, nil, map[string]http.HandlerFunc{
 		"GET kavinsky.bandcamp.com/track/nightcall": respond(page(`{"@type": "MusicRecording", "name": "  Nightcall  "}`)),
@@ -507,6 +558,26 @@ func TestSearchAlbumAndArtistHits(t *testing.T) {
 	}
 }
 
+func TestSearchRepairsDoubledHost(t *testing.T) {
+	a, _ := newFakeBandcamp(t, nil, searchRoute(respond(`{"results": [
+		{"type": "a", "url": "https://carpenterbrut.bandcamp.comhttps://carpenterbrut.bandcamp.com/album/trilogy"},
+		{"type": "t", "url": "https://carpenterbrut.bandcamp.comhttps://carpenterbrut.bandcamp.com/track/turbo-killer"},
+		{"type": "a", "url": "https://furi.bandcamp.comhttps://furi.bandcamp.com/album/furi-original-soundtrack"}
+	]}`)))
+
+	hits, err := a.Search(context.Background(), models.ResolvedContent{Title: "Trilogy", Artists: []string{"Carpenter Brut"}}, models.ContentTypeAlbum)
+	if err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+	want := []models.SearchHit{
+		{Service: "bandcamp", ID: "carpenterbrut/album/trilogy", URL: "https://carpenterbrut.bandcamp.com/album/trilogy", Match: models.MatchMetadata},
+		{Service: "bandcamp", ID: "furi/album/furi-original-soundtrack", URL: "https://furi.bandcamp.com/album/furi-original-soundtrack", Match: models.MatchMetadata},
+	}
+	if !slices.Equal(hits, want) {
+		t.Errorf("hits = %+v, want %+v", hits, want)
+	}
+}
+
 func TestSearchFiltersResults(t *testing.T) {
 	a, _ := newFakeBandcamp(t, nil, searchRoute(respond(`{"results": [
 		"not an object",
@@ -522,7 +593,6 @@ func TestSearchFiltersResults(t *testing.T) {
 		{"type": "t", "url": "https://noitem.bandcamp.com/track/"},
 		{"type": "t", "url": "https://noitem.bandcamp.com/merch/shirt"},
 		{"type": "t", "url": "https://%zz.bandcamp.com/track/bad-escape"},
-		{"type": "t", "url": "https://carpenterbrut.bandcamp.comhttps://carpenterbrut.bandcamp.com/track/doubled"},
 		{"type": "t", "url": "https://noitem.bandcamp.com/album/wrong-parsed-type"},
 		{"type": "t", "url": "HTTPS://Kavinsky.Bandcamp.COM/track/nightcall"}
 	]}`)))
