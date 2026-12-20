@@ -77,6 +77,13 @@ type matchParams struct {
 	rateLimitedParams
 }
 
+type playlistParams struct {
+	URL     string  `query:"url" required:"true" description:"Public playlist URL"`
+	Limit   int     `query:"limit" default:"50" minimum:"1" maximum:"100"`
+	Targets *string `query:"targets" description:"Comma-separated target service ids"`
+	rateLimitedParams
+}
+
 type shareParams struct {
 	ShortID string `path:"short_id"`
 	rateLimitedParams
@@ -147,6 +154,24 @@ var apiOperations = []apiOperation{
 		Tags:      []string{"share"},
 		Request:   shareParams{},
 		Responses: []apiResponse{{Status: http.StatusOK, Body: models.ConvertResponse{}}, validationError},
+	},
+	{
+		Method:    http.MethodGet,
+		Path:      "/api/v1/playlist/stream",
+		ID:        "playlist_stream_api_v1_playlist_stream_get",
+		Summary:   "Playlist Stream",
+		Tags:      []string{"playlist"},
+		Request:   playlistParams{},
+		Responses: []apiResponse{{Status: http.StatusOK}, validationError},
+	},
+	{
+		Method:    http.MethodGet,
+		Path:      "/api/v1/playlist",
+		ID:        "playlist_api_v1_playlist_get",
+		Summary:   "Playlist",
+		Tags:      []string{"playlist"},
+		Request:   playlistParams{},
+		Responses: []apiResponse{{Status: http.StatusOK, Body: models.PlaylistResponse{}}, validationError},
 	},
 	{
 		Method:    http.MethodGet,

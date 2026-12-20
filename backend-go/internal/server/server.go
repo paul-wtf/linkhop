@@ -94,6 +94,8 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/search", s.searchRoute, withRateLimit())
 	s.handle("GET /api/v1/match", s.matchRoute, withRateLimit())
 	s.handle("POST /api/v1/convert/batch", s.batchRoute, withRateLimit())
+	s.handle("GET /api/v1/playlist/stream", s.playlistStream, withRateLimit())
+	s.handle("GET /api/v1/playlist", s.playlistRoute, withRateLimit())
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
