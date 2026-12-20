@@ -174,7 +174,7 @@ func (s *Server) resolveIdentifier(ctx context.Context, kind models.MatchType, v
 	}
 	probe.ContentType = contentType
 
-	for _, id := range s.identifierOrder() {
+	for _, id := range s.orderedIDs(identifierLookupOrder) {
 		adapter, _ := s.Adapters.Get(id)
 		if !adapter.Capabilities().Supports(contentType) {
 			continue
@@ -196,21 +196,6 @@ func (s *Server) resolveIdentifier(ctx context.Context, kind models.MatchType, v
 		}
 	}
 	return "", apperr.SourceNotFound("no match found for %s: %s", kind, value)
-}
-
-func (s *Server) identifierOrder() []string {
-	var ordered []string
-	for _, id := range identifierLookupOrder {
-		if _, ok := s.Adapters.Get(id); ok {
-			ordered = append(ordered, id)
-		}
-	}
-	for _, id := range s.Adapters.IDs() {
-		if !slices.Contains(identifierLookupOrder, id) {
-			ordered = append(ordered, id)
-		}
-	}
-	return ordered
 }
 
 func (s *Server) convertKey(parsed adapters.ParsedURL) string {

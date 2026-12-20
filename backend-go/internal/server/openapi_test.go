@@ -207,6 +207,83 @@ func TestSpecFollowsPydanticRequiredAndNullable(t *testing.T) {
 	}
 }
 
+func queryParams(t *testing.T, op jsonObject) map[string]jsonObject {
+	t.Helper()
+	params := map[string]jsonObject{}
+	for _, p := range op["parameters"].([]any) {
+		params[p.(jsonObject)["name"].(string)] = p.(jsonObject)
+	}
+	return params
+}
+
+func TestSpecSearchMatchAndBatch(t *testing.T) {
+	spec := decodeSpec(t)
+
+	search := dig(t, spec, "paths", "/api/v1/search", "get").(jsonObject)
+	if search["operationId"] != "search_api_v1_search_get" || search["summary"] != "Search" || !slices.Equal(stringsOf(search["tags"]), []string{"search"}) {
+		t.Errorf("search = %v", search)
+	}
+	params := queryParams(t, search)
+	q := params["q"]
+	if q == nil || q["in"] != "query" || q["required"] != true || q["description"] != "Title, artist or album" ||
+		dig(t, q, "schema", "minLength") != float64(2) || dig(t, q, "schema", "maxLength") != float64(100) {
+		t.Errorf("q parameter = %v", q)
+	}
+	if p := params["X-API-Key"]; p == nil || p["in"] != "header" {
+		t.Errorf("X-API-Key parameter = %v", p)
+	}
+	if got := dig(t, search, "responses", "200", "content", "application/json", "schema", "$ref"); got != "#/components/schemas/SearchResponse" {
+		t.Errorf("search response = %v", got)
+	}
+
+	match := dig(t, spec, "paths", "/api/v1/match", "get").(jsonObject)
+	if match["operationId"] != "match_api_v1_match_get" || match["summary"] != "Match" || !slices.Equal(stringsOf(match["tags"]), []string{"match"}) {
+		t.Errorf("match = %v", match)
+	}
+	params = queryParams(t, match)
+	if p := params["type"]; p == nil || p["required"] == true || dig(t, p, "schema", "default") != "track" ||
+		!slices.Equal(stringsOf(dig(t, p, "schema", "enum")), []string{"track", "album", "artist"}) {
+		t.Errorf("type parameter = %v", p)
+	}
+	for name, max := range map[string]float64{"title": 200, "artist": 200, "album": 200} {
+		p := params[name]
+		if p == nil || p["required"] == true || dig(t, p, "schema", "maxLength") != max {
+			t.Errorf("%s parameter = %v", name, p)
+		}
+	}
+	for name, min := range map[string]float64{"title": 1, "artist": 1} {
+		if got := dig(t, params[name], "schema", "minLength"); got != min {
+			t.Errorf("%s minLength = %v", name, got)
+		}
+	}
+	if p := params["share"]; p == nil || dig(t, p, "schema", "default") != false {
+		t.Errorf("share parameter = %v", p)
+	}
+	if got := dig(t, match, "responses", "200", "content", "application/json", "schema", "$ref"); got != "#/components/schemas/ConvertResponse" {
+		t.Errorf("match response = %v", got)
+	}
+
+	batch := dig(t, spec, "paths", "/api/v1/convert/batch", "post").(jsonObject)
+	if batch["operationId"] != "convert_batch_api_v1_convert_batch_post" || batch["summary"] != "Convert Batch" || !slices.Equal(stringsOf(batch["tags"]), []string{"batch"}) {
+		t.Errorf("batch = %v", batch)
+	}
+	if got := dig(t, batch, "requestBody", "content", "application/json", "schema", "$ref"); got != "#/components/schemas/BatchConvertRequest" {
+		t.Errorf("batch request body = %v", got)
+	}
+	if got := dig(t, batch, "requestBody", "required"); got != true {
+		t.Errorf("batch request body required = %v, want true as FastAPI emitted", got)
+	}
+	if p := queryParams(t, batch)["X-API-Key"]; p == nil || p["in"] != "header" {
+		t.Errorf("batch X-API-Key parameter = %v", p)
+	}
+	if got := dig(t, batch, "responses", "200", "content", "application/json", "schema", "$ref"); got != "#/components/schemas/BatchConvertResponse" {
+		t.Errorf("batch response = %v", got)
+	}
+	if got := dig(t, batch, "responses", "422", "content", "application/json", "schema", "$ref"); got != "#/components/schemas/ErrorResponse" {
+		t.Errorf("batch 422 = %v", got)
+	}
+}
+
 func TestSpecOperations(t *testing.T) {
 	spec := decodeSpec(t)
 	for path, id := range map[string]string{

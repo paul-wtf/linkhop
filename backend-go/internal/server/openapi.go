@@ -30,6 +30,7 @@ type apiOperation struct {
 	Description string
 	Tags        []string
 	Request     any
+	RequestBody any
 	Responses   []apiResponse
 }
 
@@ -58,6 +59,21 @@ type convertParams struct {
 
 type convertStreamParams struct {
 	URL string `query:"url" required:"true" description:"Music-service URL"`
+	rateLimitedParams
+}
+
+type searchParams struct {
+	Q string `query:"q" required:"true" minLength:"2" maxLength:"100" description:"Title, artist or album"`
+	rateLimitedParams
+}
+
+type matchParams struct {
+	Type    string  `query:"type" default:"track" enum:"track,album,artist" description:"Content type to match"`
+	Title   *string `query:"title" minLength:"1" maxLength:"200" description:"Track, album, or artist name"`
+	Artist  *string `query:"artist" minLength:"1" maxLength:"200" description:"Artist name"`
+	Album   *string `query:"album" maxLength:"200" description:"Optional album name hint for tracks"`
+	Targets *string `query:"targets" description:"Comma-separated list of target service ids"`
+	Share   bool    `query:"share" default:"false" description:"If true, produce a share short-id"`
 	rateLimitedParams
 }
 
@@ -105,6 +121,25 @@ var apiOperations = []apiOperation{
 		Responses: []apiResponse{{Status: http.StatusOK, Body: models.ConvertResponse{}}, validationError},
 	},
 	{
+		Method:      http.MethodPost,
+		Path:        "/api/v1/convert/batch",
+		ID:          "convert_batch_api_v1_convert_batch_post",
+		Summary:     "Convert Batch",
+		Tags:        []string{"batch"},
+		Request:     rateLimitedParams{},
+		RequestBody: models.BatchConvertRequest{},
+		Responses:   []apiResponse{{Status: http.StatusOK, Body: models.BatchConvertResponse{}}, validationError},
+	},
+	{
+		Method:    http.MethodGet,
+		Path:      "/api/v1/match",
+		ID:        "match_api_v1_match_get",
+		Summary:   "Match",
+		Tags:      []string{"match"},
+		Request:   matchParams{},
+		Responses: []apiResponse{{Status: http.StatusOK, Body: models.ConvertResponse{}}, validationError},
+	},
+	{
 		Method:    http.MethodGet,
 		Path:      "/api/v1/c/{short_id}",
 		ID:        "open_share_api_v1_c__short_id__get",
@@ -112,6 +147,15 @@ var apiOperations = []apiOperation{
 		Tags:      []string{"share"},
 		Request:   shareParams{},
 		Responses: []apiResponse{{Status: http.StatusOK, Body: models.ConvertResponse{}}, validationError},
+	},
+	{
+		Method:    http.MethodGet,
+		Path:      "/api/v1/search",
+		ID:        "search_api_v1_search_get",
+		Summary:   "Search",
+		Tags:      []string{"search"},
+		Request:   searchParams{},
+		Responses: []apiResponse{{Status: http.StatusOK, Body: models.SearchResponse{}}, validationError},
 	},
 }
 
@@ -223,6 +267,13 @@ func addOperation(r *openapi31.Reflector, op apiOperation) error {
 	oc.SetTags(op.Tags...)
 	if op.Request != nil {
 		oc.AddReqStructure(op.Request)
+	}
+	if op.RequestBody != nil {
+		oc.AddReqStructure(op.RequestBody, openapi.WithCustomize(func(cor openapi.ContentOrReference) {
+			if body, ok := cor.(*openapi31.RequestBodyOrReference); ok {
+				body.RequestBodyEns().WithRequired(true)
+			}
+		}))
 	}
 	for _, resp := range op.Responses {
 		description := resp.Description

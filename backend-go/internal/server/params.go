@@ -7,10 +7,24 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/apperr"
 )
+
+// Python's str.split and str.strip also treat U+001C to U+001F as whitespace; unicode.IsSpace does not.
+func isSpace(r rune) bool {
+	return unicode.IsSpace(r) || r >= 0x1c && r <= 0x1f
+}
+
+func collapseSpaces(s string) string {
+	return strings.Join(strings.FieldsFunc(s, isSpace), " ")
+}
+
+func trimSpaces(s string) string {
+	return strings.TrimFunc(s, isSpace)
+}
 
 func invalidParam(name, reason string) error {
 	return apperr.New("invalid_request", http.StatusUnprocessableEntity, name+": "+reason)

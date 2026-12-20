@@ -56,7 +56,7 @@ func (p *Pipeline) ResolveSource(ctx context.Context, parsed adapters.ParsedURL)
 		return models.ResolvedContent{}, apperr.SourceNotFound("no adapter for source service: %s", parsed.Service)
 	}
 	start := time.Now()
-	source, err := safeResolve(ctx, adapter, parsed)
+	source, err := SafeResolve(ctx, adapter, parsed)
 	p.observeAdapter(parsed.Service, "resolve", start, err == nil)
 	if pe, ok := errors.AsType[*panicError](err); ok {
 		return models.ResolvedContent{}, fmt.Errorf("resolve %s: unexpected: %w", parsed.Service, pe)
@@ -271,7 +271,7 @@ func metadataOutcome(status models.Status, c candidate) Outcome {
 func (p *Pipeline) resolveHit(ctx context.Context, id string, hit models.SearchHit, contentType models.ContentType) *models.ResolvedContent {
 	adapter, _ := p.reg.Get(id)
 	start := time.Now()
-	res, err := safeResolve(ctx, adapter, adapters.ParsedURL{Service: id, Type: contentType, ID: hit.ID})
+	res, err := SafeResolve(ctx, adapter, adapters.ParsedURL{Service: id, Type: contentType, ID: hit.ID})
 	p.observeAdapter(id, "resolve", start, err == nil)
 	if err != nil {
 		return nil
@@ -301,7 +301,7 @@ func (e *panicError) Error() string {
 	return fmt.Sprint(e.value)
 }
 
-func safeResolve(ctx context.Context, adapter adapters.ServiceAdapter, parsed adapters.ParsedURL) (res *models.ResolvedContent, err error) {
+func SafeResolve(ctx context.Context, adapter adapters.ServiceAdapter, parsed adapters.ParsedURL) (res *models.ResolvedContent, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			res, err = nil, &panicError{value: r}
