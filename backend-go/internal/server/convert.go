@@ -327,7 +327,7 @@ func (s *Server) convertStream(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) openShare(w http.ResponseWriter, r *http.Request) error {
-	shortID := r.PathValue("short_id")
+	shortID := pathValue(r, "short_id")
 	row, err := s.Shares.LookupConversion(r.Context(), shortID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return apperr.New("share_not_found", http.StatusNotFound, "short id not found: "+shortID)

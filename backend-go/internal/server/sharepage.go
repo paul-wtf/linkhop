@@ -206,7 +206,7 @@ func fallbackPage(tags, title, sourceURL string) string {
 
 func (s *Server) sharePage(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	shortID := r.PathValue("short_id")
+	shortID := pathValue(r, "short_id")
 	shell, haveShell := s.frontendShell(ctx)
 
 	row, err := s.Shares.PeekConversion(ctx, shortID)
@@ -236,7 +236,7 @@ func (s *Server) sharePage(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) shareOGImage(w http.ResponseWriter, r *http.Request) error {
-	row, err := s.peekShare(r.Context(), r.PathValue("short_id"))
+	row, err := s.peekShare(r.Context(), pathValue(r, "short_id"))
 	if err != nil {
 		return err
 	}

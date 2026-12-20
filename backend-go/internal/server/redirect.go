@@ -62,7 +62,7 @@ func (s *Server) goRoute(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	service := r.PathValue("service")
+	service := pathValue(r, "service")
 	if err := s.checkService(service); err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func (s *Server) goRoute(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) shareServiceRoute(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	shortID, service := r.PathValue("short_id"), r.PathValue("service")
+	shortID, service := pathValue(r, "short_id"), pathValue(r, "service")
 	if err := s.checkService(service); err != nil {
 		return err
 	}

@@ -183,13 +183,15 @@ func (s *Server) writeError(rec *responseRecorder, r *http.Request, err error) {
 	}
 }
 
+var serverErrorBody = []byte(`{"error":{"code":"server_error","message":"internal server error"}}`)
+
 func writeJSON(w http.ResponseWriter, status int, v any) error {
 	body, err := models.Marshal(v)
 	if err != nil {
-		return err
+		status, body = http.StatusInternalServerError, serverErrorBody
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
-	return nil
+	return err
 }

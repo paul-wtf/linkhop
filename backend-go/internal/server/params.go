@@ -32,13 +32,22 @@ func invalidParam(name, reason string) error {
 	return apperr.New("invalid_request", http.StatusUnprocessableEntity, name+": "+reason)
 }
 
+// Starlette decodes the query string and the path with errors="replace".
+func validUTF8(s string) string {
+	return strings.ToValidUTF8(s, string(utf8.RuneError))
+}
+
 // lastValue follows Starlette, which keeps the last of repeated query parameters.
 func lastValue(q url.Values, name string) (string, bool) {
 	values, ok := q[name]
 	if !ok || len(values) == 0 {
 		return "", false
 	}
-	return values[len(values)-1], true
+	return validUTF8(values[len(values)-1]), true
+}
+
+func pathValue(r *http.Request, name string) string {
+	return validUTF8(r.PathValue(name))
 }
 
 type metadataQuery struct {
