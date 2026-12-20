@@ -73,8 +73,12 @@ func New(d Deps) *Server {
 		spec:    sync.OnceValues(func() ([]byte, error) { return Spec(d.Version) }),
 	}
 	s.routes()
-	s.root = s.proxyHeaders(s.requestID(s.accessLog(s.corsHeaders(s.mux))))
+	s.root = s.middleware(s.mux)
 	return s
+}
+
+func (s *Server) middleware(next http.Handler) http.Handler {
+	return s.proxyHeaders(s.requestID(s.accessLog(s.recoverPanics(s.corsHeaders(next)))))
 }
 
 func (s *Server) routes() {
@@ -111,22 +115,22 @@ func (s *Server) handle(pattern string, h handler, opts ...routeOpt) {
 		opt(&rt)
 	}
 	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		rec := &responseRecorder{ResponseWriter: w}
 		if rt.rateLimited {
-			if err := s.enforceRateLimit(w, r); err != nil {
-				s.writeError(w, r, err)
+			if err := s.enforceRateLimit(rec, r); err != nil {
+				s.writeError(rec, r, err)
 				return
 			}
 		}
-		if err := h(w, r); err != nil {
-			s.writeError(w, r, err)
+		if err := h(rec, r); err != nil {
+			s.writeError(rec, r, err)
 		}
 	})
 }
 
-func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
+func (s *Server) writeError(rec *responseRecorder, r *http.Request, err error) {
 	status, body, headers := apperr.Classify(err)
-	rec, ok := w.(*responseRecorder)
-	started := ok && rec.status != 0
+	started := rec.started()
 	switch {
 	case status == http.StatusInternalServerError:
 		body.Message = "internal server error"
@@ -142,9 +146,9 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	for name, value := range headers {
-		w.Header().Set(name, value)
+		rec.Header().Set(name, value)
 	}
-	if err := writeJSON(w, status, models.ErrorResponse{Error: body}); err != nil {
+	if err := writeJSON(rec, status, models.ErrorResponse{Error: body}); err != nil {
 		s.Logger.ErrorContext(r.Context(), "writing error body", "error", err)
 	}
 }

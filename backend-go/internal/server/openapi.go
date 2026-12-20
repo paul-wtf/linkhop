@@ -1,6 +1,8 @@
 package server
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
 
@@ -63,10 +65,15 @@ var apiOperations = []apiOperation{
 }
 
 func Spec(version string) ([]byte, error) {
+	return buildSpec(version, apiSchemas, apiOperations)
+}
+
+func buildSpec(version string, schemas []any, operations []apiOperation) ([]byte, error) {
+	var names schemaNames
 	r := openapi31.NewReflector()
 	r.Spec.Info.WithTitle("linkhop").WithVersion(version)
 	r.DefaultOptions = append(r.DefaultOptions,
-		jsonschema.InterceptDefName(func(t reflect.Type, _ string) string { return t.Name() }),
+		jsonschema.InterceptDefName(names.claim),
 		func(rc *jsonschema.ReflectContext) { rc.EnvelopNullability = true },
 		jsonschema.InterceptProp(dropTypeBesideNullableRef),
 	)
@@ -75,17 +82,43 @@ func Spec(version string) ([]byte, error) {
 		r.InlineDefinition(literal)
 	}
 
-	for _, v := range apiSchemas {
+	for _, v := range schemas {
 		if err := addSchema(r, v); err != nil {
 			return nil, err
 		}
 	}
-	for _, op := range apiOperations {
+	for _, op := range operations {
 		if err := addOperation(r, op); err != nil {
 			return nil, err
 		}
 	}
+	if err := errors.Join(names.errs...); err != nil {
+		return nil, err
+	}
 	return r.Spec.MarshalJSON()
+}
+
+// schemaNames hands out unprefixed schema names and records a clash, because the reflector keeps the first schema under a name and drops the rest.
+type schemaNames struct {
+	types map[string]reflect.Type
+	errs  []error
+}
+
+func (n *schemaNames) claim(t reflect.Type, _ string) string {
+	name := t.Name()
+	if name == "" {
+		return ""
+	}
+	if n.types == nil {
+		n.types = map[string]reflect.Type{}
+	}
+	switch prev, ok := n.types[name]; {
+	case !ok:
+		n.types[name] = t
+	case prev != t:
+		n.errs = append(n.errs, fmt.Errorf("openapi: schema name %q used by %v and %v", name, prev, t))
+	}
+	return name
 }
 
 // swaggest leaves the referenced type next to the anyOf it builds for a nullable reference, and "type": "object" would rule out null.

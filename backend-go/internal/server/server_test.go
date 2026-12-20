@@ -109,6 +109,91 @@ func TestHandleDoesNotWriteErrorAfterResponseStarted(t *testing.T) {
 	}
 }
 
+type opaqueWriter struct{ http.ResponseWriter }
+
+func (o opaqueWriter) Unwrap() http.ResponseWriter { return o.ResponseWriter }
+
+func TestHandleDetectsStartedResponseBehindOtherMiddleware(t *testing.T) {
+	env := newTestServer(t)
+	env.srv.handle("GET /stream", func(w http.ResponseWriter, _ *http.Request) error {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "event: source\n\n")
+		if err := http.NewResponseController(w).Flush(); err != nil {
+			return err
+		}
+		return errors.New("adapter went away")
+	})
+	env.srv.root = env.srv.middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		env.srv.mux.ServeHTTP(opaqueWriter{w}, r)
+	}))
+
+	rec := env.get("/stream")
+	if rec.Code != 200 || !rec.Flushed || rec.Body.String() != "event: source\n\n" {
+		t.Fatalf("status = %d, flushed = %v, body = %q", rec.Code, rec.Flushed, rec.Body)
+	}
+	if !strings.Contains(env.logs.String(), "adapter went away") {
+		t.Errorf("error not logged:\n%s", env.logs)
+	}
+}
+
+func TestRecoverPanics(t *testing.T) {
+	env := newTestServer(t)
+	env.srv.handle("GET /panic", func(http.ResponseWriter, *http.Request) error {
+		panic("nil map write")
+	})
+	env.srv.handle("GET /panic-late", func(w http.ResponseWriter, _ *http.Request) error {
+		fmt.Fprint(w, "event: source\n\n")
+		_ = http.NewResponseController(w).Flush()
+		panic("late failure")
+	})
+	env.srv.handle("GET /abort", func(http.ResponseWriter, *http.Request) error {
+		panic(http.ErrAbortHandler)
+	})
+
+	rec := env.get("/panic", "X-Request-ID", "req-panic")
+	if rec.Code != 500 {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if got := strings.TrimSpace(rec.Body.String()); got != `{"error":{"code":"server_error","message":"internal server error"}}` {
+		t.Errorf("body = %s", got)
+	}
+	logs := env.logs.String()
+	var panicLine, accessLine string
+	for line := range strings.Lines(logs) {
+		switch {
+		case strings.Contains(line, "nil map write"):
+			panicLine = line
+		case strings.Contains(line, `"msg":"request"`) && strings.Contains(line, `"path":"/panic"`):
+			accessLine = line
+		}
+	}
+	for _, want := range []string{`"request_id":"req-panic"`, `"level":"ERROR"`, "goroutine ", "TestRecoverPanics"} {
+		if !strings.Contains(panicLine, want) {
+			t.Errorf("panic log %q lacks %s", panicLine, want)
+		}
+	}
+	if !strings.Contains(accessLine, `"status":500`) {
+		t.Errorf("access log = %q, want status 500", accessLine)
+	}
+
+	rec = env.get("/panic-late")
+	if rec.Code != 200 || rec.Body.String() != "event: source\n\n" {
+		t.Errorf("late panic: status = %d, body = %q", rec.Code, rec.Body)
+	}
+	if !strings.Contains(env.logs.String(), "late failure") {
+		t.Errorf("late panic not logged")
+	}
+
+	func() {
+		defer func() {
+			if v := recover(); v != http.ErrAbortHandler {
+				t.Errorf("recovered %v, want http.ErrAbortHandler re-panicked", v)
+			}
+		}()
+		env.get("/abort")
+	}()
+}
+
 func TestValidationError422(t *testing.T) {
 	env := newTestServer(t)
 	env.srv.handle("GET /search", func(w http.ResponseWriter, r *http.Request) error {

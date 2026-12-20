@@ -4,11 +4,13 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/apperr"
 	"github.com/paul-wtf/linkhop/backend-go/internal/logging"
+	"github.com/paul-wtf/linkhop/backend-go/internal/models"
 )
 
 // proxyTrust mirrors uvicorn's --forwarded-allow-ips: addresses, networks, "*" for every peer, and anything else as a literal.
@@ -89,8 +92,10 @@ func (s *Server) proxyHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := directPeer(r)
 		if s.proxies.trusts(p.ip) {
-			if proto := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")); proto == "http" || proto == "https" {
-				p.scheme = proto
+			if lines := r.Header.Values("X-Forwarded-Proto"); len(lines) > 0 {
+				if proto := strings.TrimSpace(lines[len(lines)-1]); proto == "http" || proto == "https" {
+					p.scheme = proto
+				}
 			}
 			if xff := r.Header.Values("X-Forwarded-For"); len(xff) > 0 {
 				if host := s.proxies.forwardedClient(strings.Join(xff, ",")); host != "" {
@@ -180,6 +185,34 @@ func (rec *responseRecorder) Flush() {
 
 func (rec *responseRecorder) Unwrap() http.ResponseWriter {
 	return rec.ResponseWriter
+}
+
+func (rec *responseRecorder) started() bool {
+	return rec.status != 0
+}
+
+func (s *Server) recoverPanics(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec := &responseRecorder{ResponseWriter: w}
+		defer func() {
+			v := recover()
+			if v == nil {
+				return
+			}
+			if v == http.ErrAbortHandler {
+				panic(v)
+			}
+			s.Logger.ErrorContext(r.Context(), "panic", "method", r.Method, "path", r.URL.Path,
+				"panic", fmt.Sprint(v), "stack", string(debug.Stack()))
+			if rec.started() {
+				return
+			}
+			_ = writeJSON(rec, http.StatusInternalServerError, models.ErrorResponse{
+				Error: models.ErrorBody{Code: "server_error", Message: "internal server error"},
+			})
+		}()
+		next.ServeHTTP(rec, r)
+	})
 }
 
 func (s *Server) accessLog(next http.Handler) http.Handler {

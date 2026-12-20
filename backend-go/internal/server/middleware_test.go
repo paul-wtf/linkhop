@@ -104,6 +104,24 @@ func TestRequestOriginUsesForwardedProto(t *testing.T) {
 		t.Errorf("no header origin = %q", got)
 	}
 
+	for _, tc := range []struct {
+		lines []string
+		want  string
+	}{
+		{[]string{"http", "https"}, "https://linkhop.example"},
+		{[]string{"https", "http"}, "http://linkhop.example"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/echo", nil)
+		req.RemoteAddr = "10.0.0.5:4711"
+		req.Host = "linkhop.example"
+		for _, v := range tc.lines {
+			req.Header.Add("X-Forwarded-Proto", v)
+		}
+		if got := decodeBody[map[string]string](t, env.do(req))["origin"]; got != tc.want {
+			t.Errorf("X-Forwarded-Proto lines %v: origin = %q, want the last line's %q", tc.lines, got, tc.want)
+		}
+	}
+
 	req := httptest.NewRequest(http.MethodGet, "https://linkhop.example/echo", nil)
 	if got := decodeBody[map[string]string](t, env.do(req))["origin"]; got != "https://linkhop.example" {
 		t.Errorf("TLS origin = %q", got)

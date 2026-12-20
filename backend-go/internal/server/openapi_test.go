@@ -2,12 +2,37 @@ package server
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/models"
 )
 
 type jsonObject = map[string]any
+
+func firstItem() any {
+	type Item struct {
+		A string `json:"a"`
+	}
+	return Item{}
+}
+
+func secondItem() any {
+	type Item struct {
+		B int `json:"b"`
+	}
+	return Item{}
+}
+
+func TestSpecRejectsSchemaNameCollision(t *testing.T) {
+	_, err := buildSpec("test", []any{firstItem(), secondItem()}, nil)
+	if err == nil || !strings.Contains(err.Error(), `"Item"`) {
+		t.Fatalf("err = %v, want a collision on Item", err)
+	}
+	if _, err := buildSpec("test", []any{firstItem(), firstItem()}, nil); err != nil {
+		t.Errorf("same type twice: %v", err)
+	}
+}
 
 func decodeSpec(t *testing.T) jsonObject {
 	t.Helper()
