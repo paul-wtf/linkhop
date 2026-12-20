@@ -1,9 +1,10 @@
-FROM golang:1.27-bookworm AS build
+FROM golang:1.27.4-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /linkhop .
+ARG VERSION=0.0.0
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.buildVersion=${VERSION}" -o /linkhop .
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /linkhop /linkhop

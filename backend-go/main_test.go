@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -70,6 +71,21 @@ func testDatabaseEnv(t *testing.T) []string {
 	return []string{"LINKHOP_DATABASE_URL=" + u.String()}
 }
 
+func storedOverride(t *testing.T, env []string, id string) *int32 {
+	t.Helper()
+	dsn, _ := strings.CutPrefix(env[0], "LINKHOP_DATABASE_URL=")
+	conn, err := pgx.Connect(context.Background(), dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer conn.Close(context.Background())
+	var override *int32
+	if err := conn.QueryRow(context.Background(), "SELECT rate_limit_override FROM api_keys WHERE id = $1", id).Scan(&override); err != nil {
+		t.Fatalf("read override: %v", err)
+	}
+	return override
+}
+
 var createdLine = regexp.MustCompile(`^key id=(\S+) prefix=(\S+)\nplaintext \(one-time\): (lhk_\S+)\n$`)
 
 func TestKeyLifecycle(t *testing.T) {
@@ -92,6 +108,9 @@ func TestKeyLifecycle(t *testing.T) {
 	id, prefix, plain := m[1], m[2], m[3]
 	if !strings.HasPrefix(plain, prefix) {
 		t.Errorf("plaintext %q does not start with prefix %q", plain, prefix)
+	}
+	if got := storedOverride(t, env, id); got == nil || *got != 5 {
+		t.Errorf("rate_limit_override = %v, want 5", got)
 	}
 
 	r = runCLI(env, "key", "list")
@@ -234,6 +253,11 @@ func TestVersionFallback(t *testing.T) {
 	if got := version(); got != "0.0.0" {
 		t.Errorf("version() under go test = %q, want 0.0.0", got)
 	}
+	buildVersion = "9.9.9"
+	t.Cleanup(func() { buildVersion = "" })
+	if got := version(); got != "9.9.9" {
+		t.Errorf("version() with buildVersion set = %q, want 9.9.9", got)
+	}
 	for in, want := range map[string]string{"": "0.0.0", "(devel)": "0.0.0", "v0.4.0": "0.4.0"} {
 		if got := moduleVersion(in); got != want {
 			t.Errorf("moduleVersion(%q) = %q, want %q", in, got, want)
@@ -250,16 +274,44 @@ func TestHealthcheck(t *testing.T) {
 			}
 			w.WriteHeader(status)
 		}))
-		healthURL = srv.URL + "/api/v1/health"
-		if r := runCLI(nil, "healthcheck"); r.code != want {
-			t.Errorf("health %d: exit %d, want %d (stderr %q)", status, r.code, want, r.stderr)
+		_, port, err := net.SplitHostPort(srv.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, addr := range []string{":" + port, "0.0.0.0:" + port, "127.0.0.1:" + port} {
+			if r := runCLI([]string{"LINKHOP_ADDR=" + addr}, "healthcheck"); r.code != want {
+				t.Errorf("health %d at %s: exit %d, want %d (stderr %q)", status, addr, r.code, want, r.stderr)
+			}
 		}
 		srv.Close()
 	}
 
-	healthURL = "http://127.0.0.1:1/api/v1/health"
-	if r := runCLI(nil, "healthcheck"); r.code != 1 {
+	if r := runCLI([]string{"LINKHOP_ADDR=127.0.0.1:1"}, "healthcheck"); r.code != 1 {
 		t.Errorf("unreachable: exit %d, want 1", r.code)
+	}
+	if r := runCLI([]string{"LINKHOP_ADDR=no-port"}, "healthcheck"); r.code != 1 || r.stderr == "" {
+		t.Errorf("bad addr: exit %d, stderr %q; want exit 1 with a message", r.code, r.stderr)
+	}
+}
+
+func TestHealthURL(t *testing.T) {
+	cases := map[string]string{
+		":8080":          "http://127.0.0.1:8080/api/v1/health",
+		":9000":          "http://127.0.0.1:9000/api/v1/health",
+		"0.0.0.0:9001":   "http://127.0.0.1:9001/api/v1/health",
+		"[::]:9002":      "http://127.0.0.1:9002/api/v1/health",
+		"localhost:7000": "http://localhost:7000/api/v1/health",
+		"10.1.2.3:80":    "http://10.1.2.3:80/api/v1/health",
+		"[::1]:8080":     "http://[::1]:8080/api/v1/health",
+	}
+	for addr, want := range cases {
+		got, err := healthURL(addr)
+		if err != nil || got != want {
+			t.Errorf("healthURL(%q) = %q, %v; want %q", addr, got, err, want)
+		}
+	}
+	if _, err := healthURL("8080"); err == nil {
+		t.Error("healthURL(\"8080\") succeeded, want an error")
 	}
 }
 

@@ -39,8 +39,8 @@ const (
 )
 
 var (
-	healthURL  = "http://127.0.0.1:8080/api/v1/health"
-	discordAPI string
+	buildVersion string
+	discordAPI   string
 )
 
 const usageText = `usage: linkhop <command> [arguments]
@@ -54,7 +54,7 @@ commands:
   discord register --app-id id [--token token] [--guild-id id]
   discord unregister --app-id id [--token token] --guild-id id
   openapi [-o file]           write the OpenAPI document
-  healthcheck                 exit 0 if the server on 127.0.0.1:8080 is healthy
+  healthcheck                 exit 0 if the local server at LINKHOP_ADDR is healthy
 
 --token defaults to $DISCORD_BOT_TOKEN.
 `
@@ -205,6 +205,7 @@ func (c *cli) serve(args []string) error {
 	hs := &http.Server{
 		Handler:           srv,
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       60 * time.Second,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
 	served := make(chan error, 1)
@@ -473,8 +474,16 @@ func (c *cli) healthcheck(args []string) error {
 	if err := c.parse(c.flags("healthcheck"), args, 0); err != nil {
 		return err
 	}
+	s, err := c.settings()
+	if err != nil {
+		return err
+	}
+	target, err := healthURL(s.Addr)
+	if err != nil {
+		return err
+	}
 	client := &http.Client{Timeout: 2 * time.Second}
-	resp, err := client.Get(healthURL)
+	resp, err := client.Get(target)
 	if err != nil {
 		return err
 	}
@@ -485,7 +494,22 @@ func (c *cli) healthcheck(args []string) error {
 	return nil
 }
 
+func healthURL(addr string) (string, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", fmt.Errorf("LINKHOP_ADDR: %w", err)
+	}
+	switch host {
+	case "", "0.0.0.0", "::":
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/api/v1/health", nil
+}
+
 func version() string {
+	if buildVersion != "" {
+		return buildVersion
+	}
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		return "0.0.0"

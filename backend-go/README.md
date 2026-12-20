@@ -86,7 +86,7 @@ linkhop key revoke <id>
 linkhop discord register --app-id id [--token token] [--guild-id id]
 linkhop discord unregister --app-id id [--token token] --guild-id id
 linkhop openapi [-o file]           write the OpenAPI document
-linkhop healthcheck                 exit 0 if the server on 127.0.0.1:8080 is healthy
+linkhop healthcheck                 exit 0 if the local server at LINKHOP_ADDR is healthy
 ```
 
 `key create` prints the key's id and its plaintext once; only a hash is
@@ -123,4 +123,8 @@ docker run --rm -p 8080:8080 \
 The image is distroless and runs as a non-root user. Its default command is
 `serve`; any other subcommand can be given instead, such as
 `docker run … linkhop-backend-go migrate`. The image's health check runs
-`linkhop healthcheck`.
+`linkhop healthcheck`, which asks the server at `LINKHOP_ADDR` (an
+unspecified host such as `:8080` means 127.0.0.1).
+
+`--build-arg VERSION=1.2.3` sets the version the binary reports in its
+OpenAPI document and start-up log; without it the image reports `0.0.0`.
