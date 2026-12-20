@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/apperr"
+	"github.com/paul-wtf/linkhop/backend-go/internal/models"
 )
 
 // Python's str.split and str.strip also treat U+001C to U+001F as whitespace; unicode.IsSpace does not.
@@ -37,6 +39,35 @@ func lastValue(q url.Values, name string) (string, bool) {
 		return "", false
 	}
 	return values[len(values)-1], true
+}
+
+type metadataQuery struct {
+	contentType          models.ContentType
+	title, artist, album *string
+}
+
+func metadataParams(q url.Values) (metadataQuery, error) {
+	contentType, err := enum(q, "type", "track", "track", "album", "artist")
+	if err != nil {
+		return metadataQuery{}, err
+	}
+	title, err := optionalString(q, "title", 1, 200)
+	if err != nil {
+		return metadataQuery{}, err
+	}
+	artist, err := optionalString(q, "artist", 1, 200)
+	if err != nil {
+		return metadataQuery{}, err
+	}
+	album, err := optionalString(q, "album", 0, 200)
+	if err != nil {
+		return metadataQuery{}, err
+	}
+	return metadataQuery{models.ContentType(contentType), title, artist, album}, nil
+}
+
+func (s *Server) resolveQuery(ctx context.Context, m metadataQuery) (string, error) {
+	return s.resolveMetadataURL(ctx, m.contentType, m.title, m.artist, m.album)
 }
 
 func characters(n int) string {

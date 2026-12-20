@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -35,35 +34,6 @@ func redirect(w http.ResponseWriter, dest string) error {
 	w.Header().Set("Location", locationValue(dest))
 	w.WriteHeader(http.StatusFound)
 	return nil
-}
-
-type metadataQuery struct {
-	contentType          models.ContentType
-	title, artist, album *string
-}
-
-func metadataParams(q url.Values) (metadataQuery, error) {
-	contentType, err := enum(q, "type", "track", "track", "album", "artist")
-	if err != nil {
-		return metadataQuery{}, err
-	}
-	title, err := optionalString(q, "title", 1, 200)
-	if err != nil {
-		return metadataQuery{}, err
-	}
-	artist, err := optionalString(q, "artist", 1, 200)
-	if err != nil {
-		return metadataQuery{}, err
-	}
-	album, err := optionalString(q, "album", 0, 200)
-	if err != nil {
-		return metadataQuery{}, err
-	}
-	return metadataQuery{models.ContentType(contentType), title, artist, album}, nil
-}
-
-func (s *Server) resolveQuery(ctx context.Context, m metadataQuery) (string, error) {
-	return s.resolveMetadataURL(ctx, m.contentType, m.title, m.artist, m.album)
 }
 
 func (s *Server) checkService(service string) error {
@@ -155,7 +125,11 @@ func (s *Server) matchRedirect(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	resp, err := s.matchShare(r, m)
+	var resp *models.ConvertResponse
+	sourceURL, err := s.resolveQuery(r.Context(), m)
+	if err == nil {
+		resp, err = s.convert(r.Context(), r, sourceURL, nil, true)
+	}
 	if _, notFound := errors.AsType[*apperr.NotFoundError](err); notFound {
 		var parts []string
 		for _, part := range []*string{m.artist, m.title} {
@@ -175,12 +149,4 @@ func (s *Server) matchRedirect(w http.ResponseWriter, r *http.Request) error {
 		return redirect(w, "/c/"+resp.Share.ID)
 	}
 	return redirect(w, "/?"+url.Values{"url": {resp.Source.URL}}.Encode())
-}
-
-func (s *Server) matchShare(r *http.Request, m metadataQuery) (*models.ConvertResponse, error) {
-	sourceURL, err := s.resolveQuery(r.Context(), m)
-	if err != nil {
-		return nil, err
-	}
-	return s.convert(r.Context(), r, sourceURL, nil, true)
 }

@@ -24,19 +24,7 @@ const (
 
 func (s *Server) matchRoute(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
-	contentType, err := enum(q, "type", "track", "track", "album", "artist")
-	if err != nil {
-		return err
-	}
-	title, err := optionalString(q, "title", 1, 200)
-	if err != nil {
-		return err
-	}
-	artist, err := optionalString(q, "artist", 1, 200)
-	if err != nil {
-		return err
-	}
-	album, err := optionalString(q, "album", 0, 200)
+	m, err := metadataParams(q)
 	if err != nil {
 		return err
 	}
@@ -53,7 +41,7 @@ func (s *Server) matchRoute(w http.ResponseWriter, r *http.Request) error {
 		targets = splitTargets(*targetsParam)
 	}
 
-	matched, err := s.resolveMetadataURL(r.Context(), models.ContentType(contentType), title, artist, album)
+	matched, err := s.resolveQuery(r.Context(), m)
 	if err != nil {
 		return err
 	}
