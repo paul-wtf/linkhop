@@ -1,74 +1,98 @@
-# linkhop-backend
+# linkhop backend
 
-FastAPI service that converts music-streaming URLs between providers
-(Spotify, Deezer, Tidal, YouTube Music) via ISRC/UPC/metadata matching.
+The linkhop API, written in Go. It converts music links between streaming
+services, keeps short links in Postgres and caches lookups in Redis.
 
-## Development
+Everything ships as one binary, `linkhop`, with the server and the admin
+commands as subcommands.
 
-Install [uv](https://docs.astral.sh/uv/), then sync the environment
-(creates `.venv` from `uv.lock`, including the dev dependency group):
+## Running locally
 
-```bash
-uv sync
-```
-
-Start Postgres and Redis via docker-compose. Note that `docker-compose.yml`
-**only runs the databases**; the API itself runs on the host under
-`uvicorn --reload`, so you get live code reload without container rebuild:
+Start Postgres and Redis. The compose file runs only the databases; the API
+runs on the host:
 
 ```bash
 docker-compose up -d
 ```
 
-Apply the database schema (run on the host via `uv run`, not inside a container —
-the compose services do not ship alembic):
+Apply the schema, then start the server on port 8080:
 
 ```bash
-uv run alembic upgrade head
+go run . migrate
+go run . serve
 ```
 
-Run the API with auto-reload:
+`serve` is also what runs when no subcommand is given. The server does not
+apply migrations on start; run `linkhop migrate` first, as a deploy job or by
+hand. `migrate` is safe to repeat. It also adopts a database that the earlier
+Python backend set up with Alembic.
+
+Settings come from the environment. A `.env` file in the working directory
+is read as well; a variable that is already set in the environment wins
+over the file.
+
+## Tests
 
 ```bash
-uv run uvicorn linkhop.main:app --reload --port 8080
+go test -race ./...
 ```
 
-The OpenAPI docs are served at `http://localhost:8080/api/v1/docs`.
+Tests that need Postgres skip unless `LINKHOP_TEST_DATABASE_URL` points at a
+database they may create schemas in:
+
+```bash
+podman run -d --rm -p 127.0.0.1:55432:5432 \
+  -e POSTGRES_USER=linkhop -e POSTGRES_PASSWORD=linkhop -e POSTGRES_DB=linkhop \
+  docker.io/postgres:16-alpine
+LINKHOP_TEST_DATABASE_URL=postgres://linkhop:linkhop@127.0.0.1:55432/linkhop go test -race ./...
+```
 
 ## Configuration
 
-All settings are loaded from env vars prefixed `LINKHOP_` (see
-`src/linkhop/config.py`). The defaults match the docker-compose setup,
-so a plain `docker-compose up -d` + `uv run uvicorn …` works without overrides.
+Names are case-insensitive. Where a setting has two names, the first one
+set is used. The defaults match the compose file.
 
 | Env var | Default | Notes |
 | --- | --- | --- |
-| `LINKHOP_DATABASE_URL` | `postgresql+asyncpg://linkhop:linkhop@localhost:5432/linkhop` | Matches compose. |
-| `LINKHOP_REDIS_URL` | `redis://localhost:6379/0` | Matches compose. |
-| `LINKHOP_LOG_LEVEL` | `INFO` | `DEBUG` for verbose dev logs. |
-| `LINKHOP_ENABLE_SPOTIFY` / `_DEEZER` / `_TIDAL` / `_YOUTUBE_MUSIC` / `_APPLE_MUSIC` | all `true` | Toggle individual adapters. |
-| `LINKHOP_SPOTIFY_CLIENT_ID` / `_SECRET` | empty | Required when Spotify is enabled. |
-| `LINKHOP_TIDAL_CLIENT_ID` / `_SECRET` | empty | Required when Tidal is enabled. |
-| `LINKHOP_APPLE_MUSIC_STOREFRONT` | `de` | Apple Music country catalog for lookups and generated links. |
-| `LINKHOP_RATE_ANONYMOUS` / `_RATE_WITH_KEY` | 20 / 300 per minute | |
-| `LINKHOP_CACHE_TTL` | 604800 (7 days) | Redis cache TTL. |
-| `LINKHOP_CORS_ALLOW_ORIGINS` | `*` | CSV of origins or `*`. |
-| `LINKHOP_FRONTEND_URL` | unset | Base URL the backend fetches the frontend's `index.html` from, to serve `/c/<id>` with link-preview tags. Needs the ingress to route `/c/` to the backend. Unset: `/c/<id>` on the backend answers with a small forwarding page. |
-| `LINKHOP_DISCORD_PUBLIC_KEY` | unset | Public key (hex) of a Discord application. Set: the backend answers that application's commands at `/api/v1/discord/interactions`. |
-| `LINKHOP_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Container-only; trusted CIDR for `X-Forwarded-For`. |
+| `LINKHOP_DATABASE_URL` | `postgresql+asyncpg://linkhop:linkhop@localhost:5432/linkhop` | A `+asyncpg` driver suffix is dropped, so URLs written for the Python backend still work. |
+| `LINKHOP_REDIS_URL` | `redis://localhost:6379/0` | |
+| `LINKHOP_ADDR` | `:8080` | Listen address. |
+| `LINKHOP_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` (or `WARN`), `ERROR`. Logs are JSON on stdout. |
+| `LINKHOP_RATE_ANONYMOUS` / `LINKHOP_RATE_ANONYMOUS_PER_MINUTE` | `20` | Requests per minute without an API key. |
+| `LINKHOP_RATE_WITH_KEY` / `LINKHOP_RATE_WITH_KEY_PER_MINUTE` | `300` | Requests per minute with an API key, unless the key has its own limit. |
+| `LINKHOP_CACHE_TTL` / `LINKHOP_CACHE_TTL_SECONDS` | `604800` (7 days) | Redis cache TTL in seconds. |
+| `LINKHOP_ENABLE_SPOTIFY`, `_DEEZER`, `_TIDAL`, `_YOUTUBE_MUSIC`, `_APPLE_MUSIC`, `_BANDCAMP`, `_SOUNDCLOUD`, `_QOBUZ` | all `true` | Turn single services off. |
+| `LINKHOP_SPOTIFY_CLIENT_ID`, `LINKHOP_SPOTIFY_CLIENT_SECRET` | empty | Spotify is skipped, with a warning in the log, unless both are set. |
+| `LINKHOP_TIDAL_CLIENT_ID`, `LINKHOP_TIDAL_CLIENT_SECRET` | empty | Tidal is skipped, with a warning, unless both are set. |
+| `LINKHOP_TIDAL_COUNTRY` | `DE` | Tidal catalogue country. |
+| `LINKHOP_SOUNDCLOUD_CLIENT_ID` | empty | Without it SoundCloud resolves links but finds nothing. |
+| `LINKHOP_QOBUZ_APP_ID` | empty | Qobuz is skipped, with a warning, unless it is set. |
+| `LINKHOP_APPLE_MUSIC_STOREFRONT` | `de` | Apple Music country catalogue for lookups and generated links. |
+| `LINKHOP_FRONTEND_URL` | empty | Where the backend fetches the frontend's `index.html` to serve `/c/<id>` with link-preview tags. Needs the ingress to route `/c/` to the backend. Empty: `/c/<id>` answers with a small forwarding page. |
+| `LINKHOP_DISCORD_PUBLIC_KEY` | empty | Public key (hex) of a Discord application. Set: the backend answers its commands at `/api/v1/discord/interactions`. |
+| `LINKHOP_CORS_ALLOW_ORIGINS` | `*` | Comma-separated origins, or `*`. |
+| `LINKHOP_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Comma-separated addresses or CIDRs of proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` are trusted. `*` trusts everyone. |
 
-## Admin CLI
+## Commands
 
-The `linkhop-admin` console script (available via `uv run`)
-manages API keys:
-
-```bash
-uv run linkhop-admin key create --note "local dev"
-uv run linkhop-admin key list
-uv run linkhop-admin key revoke <key-id>
+```text
+linkhop serve                       run the HTTP server (the default)
+linkhop migrate                     apply the database migrations
+linkhop key create [--note text] [--override n]
+linkhop key list
+linkhop key revoke <id>
+linkhop discord register --app-id id [--token token] [--guild-id id]
+linkhop discord unregister --app-id id [--token token] --guild-id id
+linkhop openapi [-o file]           write the OpenAPI document
+linkhop healthcheck                 exit 0 if the local server at LINKHOP_ADDR is healthy
 ```
 
-Run `uv run linkhop-admin --help` for the full command reference.
+`key create` prints the key's id and its plaintext once; only a hash is
+stored. `--override` gives the key its own per-minute limit (at least 1).
+`key revoke` exits 1 if no key has that id.
+
+`openapi` prints the same document the server serves at
+`/api/v1/openapi.json`; the frontend generates its API types from it.
 
 ## Discord commands
 
@@ -85,14 +109,14 @@ service it was found on. Nothing runs besides the backend; Discord calls it.
 3. Register the commands once, with the application's bot token:
 
    ```bash
-   DISCORD_BOT_TOKEN=... uv run linkhop-admin discord register --app-id <application id>
+   DISCORD_BOT_TOKEN=... linkhop discord register --app-id <application id>
    ```
 
    Global commands can take up to an hour to show up. `--guild-id <server id>`
    registers them for one server at once, for testing.
 4. Under "Installation" in the developer portal, enable both "Guild Install"
-   and "User Install". The commands are registered for both and for servers,
-   DMs with the app and private chats. A user install brings the commands to
+   and "User Install". The commands are registered for both install types and
+   work in servers, DMs with the app and private chats. A user install brings the commands to
    every server and DM of that user; it only works with the global
    registration from step 3, not with `--guild-id`.
 5. Install the application on a server (scope `applications.commands`) or
@@ -102,26 +126,37 @@ Commands registered with `--guild-id` stay on that server next to the global
 ones and show up twice there. Remove them with:
 
 ```bash
-DISCORD_BOT_TOKEN=... uv run linkhop-admin discord unregister --app-id <application id> --guild-id <server id>
+DISCORD_BOT_TOKEN=... linkhop discord unregister --app-id <application id> --guild-id <server id>
 ```
 
-## Tests
+`--token` can replace `DISCORD_BOT_TOKEN` in both commands.
+
+## Shutdown
+
+On SIGINT or SIGTERM the server stops accepting connections and gives
+running requests 20 seconds to finish; connections still open after that are
+closed. It then waits for Discord follow-up messages that are still being
+sent, which can take up to 5 minutes, and closes Postgres and Redis last.
+That wait has no limit of its own: in Kubernetes,
+`terminationGracePeriodSeconds` bounds it. A second signal ends the process
+at once.
+
+## Container image
 
 ```bash
-uv run pytest -v
+docker build -t linkhop-backend .
+docker run --rm -p 8080:8080 \
+  -e LINKHOP_DATABASE_URL=postgres://linkhop:linkhop@db:5432/linkhop \
+  -e LINKHOP_REDIS_URL=redis://redis:6379/0 \
+  linkhop-backend
 ```
 
-Run with coverage:
+The image is distroless and runs as a non-root user. Its default command is
+`serve`; any other subcommand can be given instead, such as
+`docker run … linkhop-backend migrate`. The image's health check runs
+`linkhop healthcheck`, which asks the server at `LINKHOP_ADDR` (an
+unspecified host such as `:8080` means 127.0.0.1).
 
-```bash
-uv run pytest --cov=linkhop --cov-report=term-missing -v
-```
-
-Live integration tests against real Spotify/Deezer/Tidal/YouTube-Music APIs are skipped
-by default; enable them with `LINKHOP_LIVE_TESTS=1` and the matching
-credentials:
-
-- `LINKHOP_SPOTIFY_CLIENT_ID` / `LINKHOP_SPOTIFY_CLIENT_SECRET`
-- `LINKHOP_TIDAL_CLIENT_ID` / `LINKHOP_TIDAL_CLIENT_SECRET`
-
-Deezer and YouTube Music need no credentials.
+`--build-arg VERSION=1.2.3` sets the version the binary reports in its
+OpenAPI document and start-up log; without it the image reports `0.0.0`.
+Release builds pass the release tag.

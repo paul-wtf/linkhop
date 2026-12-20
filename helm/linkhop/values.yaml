@@ -10,7 +10,7 @@ backend:
   nodeSelector: {}
   tolerations: []
   affinity: {}
-  # -- Passed as LINKHOP_FORWARDED_ALLOW_IPS to uvicorn.
+  # -- Passed to the backend as LINKHOP_FORWARDED_ALLOW_IPS.
   # Set to "*" so the Ingress controller's X-Forwarded-For is trusted.
   forwardedAllowIps: "*"
 
@@ -52,7 +52,7 @@ config:
   enableSpotify: true
   enableDeezer: true
   enableTidal: true
-  # -- YouTube Music braucht keine Credentials (unauthentifizierte ytmusicapi).
+  # -- YouTube Music braucht keine Credentials (unauthentifizierte InnerTube-API).
   enableYoutubeMusic: true
   # -- Apple Music braucht keine Credentials (iTunes Search API).
   enableAppleMusic: true
@@ -80,7 +80,7 @@ secrets:
   # LINKHOP_TIDAL_CLIENT_ID, LINKHOP_TIDAL_CLIENT_SECRET
   existingSecret: ""
 
-# -- Alembic database migrations (pre-install/pre-upgrade hook)
+# -- Database migrations, `linkhop migrate` (pre-install/pre-upgrade hook)
 migration:
   enabled: true
 

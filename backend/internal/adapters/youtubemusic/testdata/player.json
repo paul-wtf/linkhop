@@ -1,0 +1,36 @@
+{
+ "playabilityStatus": {
+  "status": "OK"
+ },
+ "videoDetails": {
+  "videoId": "LfgNorryffc",
+  "title": "Nightcall",
+  "lengthSeconds": "257",
+  "channelId": "UC3V5kzHK2r4rbbXlf4OpFmw",
+  "author": "Kavinsky",
+  "thumbnail": {
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/FzXe6xIBzYoS63IhWzAAXzZEmiKxpbkom3uRcQyJz-_igaUHE-tBmfdDq9jFz4ZrFrGzOGcloB4EjsFh2w=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/FzXe6xIBzYoS63IhWzAAXzZEmiKxpbkom3uRcQyJz-_igaUHE-tBmfdDq9jFz4ZrFrGzOGcloB4EjsFh2w=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/FzXe6xIBzYoS63IhWzAAXzZEmiKxpbkom3uRcQyJz-_igaUHE-tBmfdDq9jFz4ZrFrGzOGcloB4EjsFh2w=w226-h226-l90-rj",
+     "width": 226,
+     "height": 226
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/FzXe6xIBzYoS63IhWzAAXzZEmiKxpbkom3uRcQyJz-_igaUHE-tBmfdDq9jFz4ZrFrGzOGcloB4EjsFh2w=w544-h544-l90-rj",
+     "width": 544,
+     "height": 544
+    }
+   ]
+  }
+ }
+}

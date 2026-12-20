@@ -32,38 +32,32 @@ jobs:
           --health-interval 2s
           --health-timeout 3s
           --health-retries 10
-      redis:
-        image: redis:7-alpine
-        ports: ["6379:6379"]
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-go@v5
         with:
-          python-version: "3.12"
-          enable-cache: true
-          cache-dependency-glob: "backend/uv.lock"
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
-      # --locked macht Lock-Drift (pyproject geändert, Lock nicht) zum CI-Fehler.
-      - name: Install dependencies
-        run: uv sync --locked
+      - name: Vet
+        run: go vet ./...
 
-      - name: Lint
-        run: uv run ruff check src tests
+      - name: Check formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted"
+            exit 1
+          fi
 
-      - name: Type check
-        run: uv run mypy src
+      - name: Test
+        env:
+          LINKHOP_TEST_DATABASE_URL: postgres://linkhop:linkhop@localhost:5432/linkhop
+        run: go test -race -count=1 ./...
 
-      - name: Run migrations
-        run: uv run alembic upgrade head
-
-      - name: Run tests
-        run: uv run pytest --tb=short -q
+      - name: Build image
+        run: docker build -t linkhop-backend:ci .
 
   image:
     runs-on: ubuntu-latest
@@ -95,6 +89,8 @@ jobs:
         with:
           context: backend
           push: true
+          build-args: |
+            VERSION=${{ env.VERSION }}
           tags: |
             ghcr.io/${{ env.OWNER_LC }}/linkhop-backend:${{ env.VERSION }}
             ghcr.io/${{ env.OWNER_LC }}/linkhop-backend:latest

@@ -16,7 +16,7 @@ identifiers (ISRC for tracks, UPC for albums) over fuzzy metadata search.
 | Spotify       | ✓      | ✓      | ✓       | OAuth client credentials  |
 | Deezer        | ✓      | ✓      | ✓       | No credentials needed     |
 | Tidal         | ✓      | ✓      | ✓       | OAuth client credentials  |
-| YouTube Music | ✓      | ✓      | ✓       | `ytmusicapi`, unofficial  |
+| YouTube Music | ✓      | ✓      | ✓       | InnerTube API, unofficial |
 | Apple Music   | ✓      | ✓      | ✓       | iTunes Search API, free   |
 
 Playlists are out of scope for V1.
@@ -39,7 +39,7 @@ matching, since iTunes responses contain no ISRC/UPC.
   and the services the item was found on
 - **Redis cache** for resolved links (default 7 d TTL)
 - **Rate-limiting** per IP or per API key, each independently configurable
-- **OpenAPI** docs served at `/api/v1/docs`, Swagger UI
+- **OpenAPI** schema served at `/api/v1/openapi.json`
 - **Your own service first**: pick the service you listen on once, and its
   match moves to the top with a button that opens it; share pages can forward
   there on their own
@@ -64,25 +64,23 @@ matching, since iTunes responses contain no ISRC/UPC.
 
 | Layer       | Tech                                                          |
 | ----------- | ------------------------------------------------------------- |
-| Backend     | Python 3.12 (uv-managed), FastAPI, SQLAlchemy 2 (async), asyncpg, Alembic |
+| Backend     | Go 1.27, net/http, pgx, sqlc, goose, go-redis                 |
 | Frontend    | SvelteKit (`adapter-static`), TypeScript, Vite                |
 | Cache       | Redis 7                                                       |
 | Database    | Postgres 16 (CNPG in production)                              |
-| Tests       | pytest, Playwright (E2E), Vitest (components)                 |
+| Tests       | go test, Playwright (E2E), Vitest (components)                |
 | Packaging   | Docker images, Helm chart (with Redis sub-chart)              |
 | Deployment  | FluxCD → RKE2 + Traefik + cert-manager + external-dns         |
 
 ## Quick start (local dev)
 
-Backend (needs [uv](https://docs.astral.sh/uv/); Python 3.12 is resolved
-via `backend/.python-version`):
+Backend (needs Go 1.27):
 
 ```bash
 cd backend
-uv sync
 docker-compose up -d               # Postgres + Redis only
-uv run alembic upgrade head
-uv run uvicorn linkhop.main:app --reload --port 8080
+go run . migrate
+go run . serve                     # http://localhost:8080
 ```
 
 Frontend (needs Node 22.17+ + pnpm):
@@ -98,13 +96,12 @@ Then open <http://localhost:5173> and paste a Deezer track URL
 (Deezer, YouTube Music and Apple Music work without credentials;
 Spotify/Tidal need client credentials via env vars — see `backend/README.md`).
 
-See [`backend/README.md`](backend/README.md) for the full env-var reference,
-admin CLI (`linkhop-admin key create|list|revoke`) and live-integration
-test setup.
+See [`backend/README.md`](backend/README.md) for the full env-var reference
+and the admin commands (`linkhop key create|list|revoke`).
 
 ## API (quick reference)
 
-All endpoints under `/api/v1`. Full schema at `/api/v1/docs`.
+All endpoints under `/api/v1`. Full schema at `/api/v1/openapi.json`.
 
 | Method | Path                | Purpose                                         |
 | ------ | ------------------- | ----------------------------------------------- |
@@ -115,7 +112,6 @@ All endpoints under `/api/v1`. Full schema at `/api/v1/docs`.
 | `GET`  | `/services`         | Enabled services with display metadata          |
 | `GET`  | `/health`           | Liveness + readiness (Redis, Postgres)          |
 | `GET`  | `/opensearch.xml`   | OpenSearch description, so browsers offer linkhop as a search engine |
-| `GET`  | `/docs`             | Swagger UI                                      |
 | `GET`  | `/openapi.json`     | OpenAPI schema                                  |
 
 Two redirect routes live at the root instead of `/api/v1`:

@@ -1,0 +1,99 @@
+{
+ "contents": {
+  "twoColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "tabRenderer": {
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "musicResponsiveHeaderRenderer": {
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "url": "https://yt3.googleusercontent.com/FzXe6xIBzYoS63IhWzAAXzZEmiKxpbkom3uRcQyJz-_igaUHE-tBmfdDq9jFz4ZrFrGzOGcloB4EjsFh2w=w60-h60-l90-rj",
+                "width": 60,
+                "height": 60
+               },
+               {
+                "url": "https://yt3.googleusercontent.com/FzXe6xIBzYoS63IhWzAAXzZEmiKxpbkom3uRcQyJz-_igaUHE-tBmfdDq9jFz4ZrFrGzOGcloB4EjsFh2w=w120-h120-l90-rj",
+                "width": 120,
+                "height": 120
+               },
+               {
+                "url": "https://yt3.googleusercontent.com/FzXe6xIBzYoS63IhWzAAXzZEmiKxpbkom3uRcQyJz-_igaUHE-tBmfdDq9jFz4ZrFrGzOGcloB4EjsFh2w=w226-h226-l90-rj",
+                "width": 226,
+                "height": 226
+               },
+               {
+                "url": "https://yt3.googleusercontent.com/FzXe6xIBzYoS63IhWzAAXzZEmiKxpbkom3uRcQyJz-_igaUHE-tBmfdDq9jFz4ZrFrGzOGcloB4EjsFh2w=w544-h544-l90-rj",
+                "width": 544,
+                "height": 544
+               }
+              ]
+             }
+            }
+           },
+           "buttons": [
+            {
+             "toggleButtonRenderer": {}
+            },
+            {
+             "musicPlayButtonRenderer": {
+              "playNavigationEndpoint": {
+               "watchPlaylistEndpoint": {
+                "playlistId": "OLAK5uy_kfP7kUsS6hmTXdnO5JlTVRSn-LLt1bqtM"
+               }
+              }
+             }
+            },
+            {
+             "menuRenderer": {}
+            }
+           ],
+           "title": {
+            "runs": [
+             {
+              "text": "OutRun"
+             }
+            ]
+           },
+           "subtitle": {
+            "runs": [
+             {
+              "text": "Album"
+             },
+             {
+              "text": " • "
+             },
+             {
+              "text": "2013"
+             }
+            ]
+           },
+           "straplineTextOne": {
+            "runs": [
+             {
+              "text": "Kavinsky",
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseId": "UC3V5kzHK2r4rbbXlf4OpFmw"
+               }
+              }
+             }
+            ]
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

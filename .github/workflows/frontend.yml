@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - 'frontend/**'
-      - 'backend/src/linkhop/**'
+      - 'backend/**'
       - '.github/workflows/frontend.yml'
   push:
     branches: [main, master]
@@ -33,20 +33,17 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-go@v5
         with:
-          python-version: '3.12'
-          enable-cache: true
-          cache-dependency-glob: "backend/uv.lock"
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
       - name: Install frontend deps
         run: pnpm install --frozen-lockfile
 
       - name: Export backend openapi.json
         working-directory: backend
-        run: |
-          uv sync --locked --no-dev
-          uv run --no-sync python -c "from linkhop.main import app; import json; json.dump(app.openapi(), open('openapi.json','w'))"
+        run: go run . openapi -o openapi.json
 
       - name: Generate API schema
         run: pnpm gen:api
@@ -87,11 +84,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-go@v5
         with:
-          python-version: '3.12'
-          enable-cache: true
-          cache-dependency-glob: "backend/uv.lock"
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
       - name: Install frontend deps
         run: pnpm install --frozen-lockfile
@@ -101,57 +97,54 @@ jobs:
 
       # No root-level docker-compose.yml exists; `backend/docker-compose.yml`
       # only provides Postgres + Redis, so we bring those up via compose and
-      # run the backend itself with uvicorn for fast iteration.
+      # run the backend binary on the host.
       - name: Start Postgres + Redis
         working-directory: backend
         run: docker compose up -d --wait
 
-      - name: Install backend
+      - name: Build backend
         working-directory: backend
-        run: uv sync --locked --no-dev
+        run: go build -o linkhop .
 
       - name: Initialise backend schema
         working-directory: backend
         env:
-          LINKHOP_DATABASE_URL: "postgresql+asyncpg://linkhop:linkhop@127.0.0.1:5432/linkhop"
-        run: uv run --no-sync linkhop-admin init-db
+          LINKHOP_DATABASE_URL: "postgres://linkhop:linkhop@127.0.0.1:5432/linkhop"
+        run: ./linkhop migrate
 
       # Hintergrund-Launches schliessen stdin und disownen, sonst hält bash
       # den Step offen, solange der Kindprozess lebt. wait-on braucht ein
-      # explizites -t: der Default ist Infinity, d.h. ein crashender uvicorn
+      # explizites -t: der Default ist Infinity, d.h. ein crashendes Backend
       # würde den Step bis zum 6-h-Job-Limit pollen. 127.0.0.1 statt localhost,
-      # weil localhost auf ::1 resolven kann und uvicorn mit --host 127.0.0.1
-      # nur IPv4 bedient.
+      # weil localhost auf ::1 resolven kann und das Backend mit
+      # LINKHOP_ADDR=127.0.0.1:8080 nur IPv4 bedient.
       #
-      # LINKHOP_DATABASE_URL / LINKHOP_REDIS_URL: Die pydantic-settings Defaults
+      # LINKHOP_DATABASE_URL / LINKHOP_REDIS_URL: Die Defaults
       # verwenden "localhost", was auf Ubuntu-Runnern als ::1 auflösen kann.
       # Docker Compose bindet Postgres + Redis nur auf 127.0.0.1, deshalb
       # erzwingen wir hier explizit IPv4.
-      - name: Start backend (uvicorn)
+      - name: Start backend
         working-directory: backend
         env:
-          LINKHOP_DATABASE_URL: "postgresql+asyncpg://linkhop:linkhop@127.0.0.1:5432/linkhop"
+          LINKHOP_DATABASE_URL: "postgres://linkhop:linkhop@127.0.0.1:5432/linkhop"
           LINKHOP_REDIS_URL: "redis://127.0.0.1:6379/0"
+          LINKHOP_ADDR: "127.0.0.1:8080"
         run: |
-          nohup env \
-            LINKHOP_DATABASE_URL="$LINKHOP_DATABASE_URL" \
-            LINKHOP_REDIS_URL="$LINKHOP_REDIS_URL" \
-            uv run --no-sync uvicorn linkhop.main:app --host 127.0.0.1 --port 8080 \
-            > uvicorn.log 2>&1 < /dev/null &
+          nohup ./linkhop serve > backend.log 2>&1 < /dev/null &
           disown
           # /health prüft sowohl Redis als auch Postgres. /services hatte
           # weder Redis- noch DB-Zugriff, d.h. ein kaputter Redis liess den
           # Check passieren, aber jeder /convert-Request hing dann im
           # Rate-Limiter.
           if ! npx --yes wait-on -t 60000 http-get://127.0.0.1:8080/api/v1/health; then
-            echo "::group::uvicorn.log"
-            cat uvicorn.log || true
+            echo "::group::backend.log"
+            cat backend.log || true
             echo "::endgroup::"
             exit 1
           fi
 
       - name: Start frontend dev server
-        # --host 127.0.0.1 aus demselben Grund wie bei uvicorn: Vite bindet per
+        # --host 127.0.0.1 aus demselben Grund wie beim Backend: Vite bindet per
         # Default auf "localhost", was auf GitHub-Runnern gern als ::1 auflöst.
         # wait-on unten fragt 127.0.0.1 (IPv4) — ohne expliziten IPv4-Host
         # rennt das in den 60s-Timeout.
@@ -208,7 +201,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: backend-log
-          path: backend/uvicorn.log
+          path: backend/backend.log
 
       - name: Upload vite log
         if: failure()
@@ -244,11 +237,10 @@ jobs:
 
       # Needed to export openapi.json before generating the TS client that
       # ships in the image build context.
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-go@v5
         with:
-          python-version: '3.12'
-          enable-cache: true
-          cache-dependency-glob: "backend/uv.lock"
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
       - uses: docker/login-action@v3
         with:
@@ -268,9 +260,7 @@ jobs:
 
       - name: Export backend openapi.json
         working-directory: backend
-        run: |
-          uv sync --locked --no-dev
-          uv run --no-sync python -c "from linkhop.main import app; import json; json.dump(app.openapi(), open('openapi.json','w'))"
+        run: go run . openapi -o openapi.json
 
       - name: Generate schema for image build
         working-directory: frontend

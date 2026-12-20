@@ -1,14 +1,4 @@
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
-.coverage
-.coverage.*
-htmlcov/
-dist/
-*.egg-info/
-.mypy_cache/
-.ruff_cache/
+/linkhop
 openapi.json
 .env
-
+*.log

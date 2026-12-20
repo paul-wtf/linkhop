@@ -1,7 +1,7 @@
-.venv
-__pycache__
-*.pyc
-.pytest_cache
-.mypy_cache
-.ruff_cache
-tests
+*
+!go.mod
+!go.sum
+!*.go
+!internal/
+**/*_test.go
+**/testdata/
