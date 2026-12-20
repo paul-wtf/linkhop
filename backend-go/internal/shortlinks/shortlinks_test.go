@@ -30,12 +30,19 @@ func page(body string) reply { return reply{status: http.StatusOK, body: body} }
 type fake struct {
 	mu       sync.Mutex
 	requests []string
+	dials    []string
 }
 
 func (f *fake) seen() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.requests...)
+}
+
+func (f *fake) dialed() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.dials...)
 }
 
 func newClient(t *testing.T, routes map[string]reply) (*http.Client, *fake) {
@@ -62,9 +69,24 @@ func newClient(t *testing.T, routes map[string]reply) (*http.Client, *fake) {
 	transport := srv.Client().Transport.(*http.Transport).Clone()
 	transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	var dialer net.Dialer
-	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		f.mu.Lock()
+		f.dials = append(f.dials, addr)
+		f.mu.Unlock()
 		return dialer.DialContext(ctx, network, srv.Listener.Addr().String())
 	}
+	t.Cleanup(func() {
+		for _, addr := range f.dialed() {
+			host, port, err := net.SplitHostPort(addr)
+			known := false
+			if idx := strings.IndexFunc(host, func(r rune) bool { return r >= 0x80 }); idx < 0 {
+				_, known = allowedHops[strings.ToLower(host)]
+			}
+			if err != nil || port != "443" || !known {
+				t.Errorf("transport dialed %q; want an allowlisted shortener host on port 443", addr)
+			}
+		}
+	})
 	return &http.Client{Transport: transport}, f
 }
 
@@ -113,6 +135,9 @@ func TestIsShortLink(t *testing.T) {
 		"https://www.deezer.com/track/3135556":          false,
 		"https://music.apple.com/de/song/12345":         false,
 		"https://spotify.link.evil.example/abc":         false,
+		"https://spotify.l\u0130nk/abc":                 false,
+		"https://spotify.lin\u212a/abc":                 false,
+		"https://spotify.l%C4%B0nk/abc":                 false,
 		"https://evil.example/spotify.link":             false,
 		"spotify.link/abc":                              false,
 		"spotify:track:7xtG2Kac0KPcd1ThPEGbZw":          false,
@@ -211,6 +236,9 @@ func TestExpandRefusesRedirectsOutsideTheShortenersAllowlist(t *testing.T) {
 		{"scheme-relative foreign host", "https://spotify.link/a", "//evil.example/track/x"},
 		{"explicit port", "https://spotify.link/a", "https://open.spotify.com:8443/track/7xtG2Kac0KPcd1ThPEGbZw"},
 		{"port 80", "https://spotify.link/a", "https://open.spotify.com:80/track/7xtG2Kac0KPcd1ThPEGbZw"},
+		{"dotted capital I in host", "https://spotify.link/a", "https://open.spot\u0130fy.com/track/7xtG2Kac0KPcd1ThPEGbZw"},
+		{"kelvin sign in host", "https://spotify.link/a", "https://spotify.lin\u212a/a"},
+		{"percent-encoded dotted capital I", "https://spotify.link/a", "https://open.spot%C4%B0fy.com/track/x"},
 		{"other scheme", "https://spotify.link/a", "ftp://open.spotify.com/track/x"},
 		{"no host", "https://spotify.link/a", "https:///track/x"},
 		{"mixed case foreign host", "https://spotify.link/a", "https://Evil.Example/x"},
@@ -253,6 +281,51 @@ func TestExpandAcceptsAllowedRedirectsRegardlessOfHostCase(t *testing.T) {
 	})
 	got, err := Expand(t.Context(), client, "https://SPOTIFY.LINK/a")
 	if err != nil || got != "https://OPEN.Spotify.com/track/7xtG2Kac0KPcd1ThPEGbZw" {
+		t.Fatalf("Expand = %q, %v", got, err)
+	}
+}
+
+func TestExpandDoesNotFetchLookalikeStartHosts(t *testing.T) {
+	client, f := newClient(t, nil)
+	for _, raw := range []string{
+		"https://spotify.l\u0130nk/a",
+		"https://spotify.lin\u212a/a",
+		"https://spotify.l%C4%B0nk/a",
+	} {
+		got, err := Expand(t.Context(), client, raw)
+		if err != nil || got != raw {
+			t.Errorf("Expand(%q) = %q, %v; want the URL back untouched", raw, got, err)
+		}
+	}
+	if n := len(f.dialed()); n != 0 {
+		t.Fatalf("dialed %v; want nothing", f.dialed())
+	}
+}
+
+func TestExpandRefusesStartURLThatIsNotPlainHTTPS(t *testing.T) {
+	for _, raw := range []string{
+		"http://spotify.link/a",
+		"http://spotify.link:8080/a",
+		"https://spotify.link:8080/a",
+		"https://spotify.link:80/a",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			client, f := newClient(t, map[string]reply{})
+			_, err := Expand(t.Context(), client, raw)
+			wantUnsupported(t, err, msgUnsupported)
+			if len(f.seen()) != 0 || len(f.dialed()) != 0 {
+				t.Fatalf("requests %v, dials %v; want none", f.seen(), f.dialed())
+			}
+		})
+	}
+}
+
+func TestExpandAcceptsStartURLWithPort443(t *testing.T) {
+	client, _ := newClient(t, map[string]reply{
+		"spotify.link:443/a": redirect("https://open.spotify.com/track/7xtG2Kac0KPcd1ThPEGbZw"),
+	})
+	got, err := Expand(t.Context(), client, "https://spotify.link:443/a")
+	if err != nil || got != "https://open.spotify.com/track/7xtG2Kac0KPcd1ThPEGbZw" {
 		t.Fatalf("Expand = %q, %v", got, err)
 	}
 }

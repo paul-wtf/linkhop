@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strings"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/urlparser"
 )
@@ -80,8 +79,25 @@ var serviceInPage = regexp.MustCompile(
 		`)`)
 
 func IsShortLink(raw string) bool {
-	_, ok := allowedHops[hostname(raw)]
+	_, _, ok := shortener(raw)
 	return ok
+}
+
+func shortener(raw string) (*url.URL, map[string]bool, bool) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, nil, false
+	}
+	host, ok := urlparser.ASCIIHostname(u)
+	if !ok {
+		return nil, nil, false
+	}
+	allowed, ok := allowedHops[host]
+	return u, allowed, ok
+}
+
+func reachable(u *url.URL) bool {
+	return u.Scheme == "https" && (u.Port() == "" || u.Port() == "443")
 }
 
 func Expand(ctx context.Context, client *http.Client, raw string) (string, error) {
@@ -90,11 +106,11 @@ func Expand(ctx context.Context, client *http.Client, raw string) (string, error
 
 	current := raw
 	for range maxHops {
-		allowed, ok := allowedHops[hostname(current)]
+		u, allowed, ok := shortener(current)
 		if !ok {
 			return current, nil
 		}
-		next, landed, err := hop(ctx, &noFollow, current, allowed)
+		next, landed, err := hop(ctx, &noFollow, u, allowed)
 		if err != nil {
 			return "", err
 		}
@@ -106,8 +122,11 @@ func Expand(ctx context.Context, client *http.Client, raw string) (string, error
 	return "", refuse("short link redirects too often")
 }
 
-func hop(ctx context.Context, client *http.Client, current string, allowed map[string]bool) (next, landed string, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, current, nil)
+func hop(ctx context.Context, client *http.Client, current *url.URL, allowed map[string]bool) (next, landed string, err error) {
+	if !reachable(current) {
+		return "", "", refuse("short link leads to an unsupported address")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, current.String(), nil)
 	if err != nil {
 		return "", "", refuse("short link could not be resolved")
 	}
@@ -128,10 +147,13 @@ func hop(ctx context.Context, client *http.Client, current string, allowed map[s
 		return "", "", refuse("short link could not be resolved")
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPageBytes))
-	if err != nil && ctx.Err() != nil {
-		return "", "", ctx.Err()
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", "", ctx.Err()
+		}
+		return "", "", refuse("short link could not be resolved")
 	}
-	if match := serviceInPage.FindString(string(body)); err == nil && match != "" {
+	if match := serviceInPage.FindString(string(body)); match != "" {
 		return "", match, nil
 	}
 	return "", "", refuse("short link could not be resolved")
@@ -146,25 +168,15 @@ func isRedirect(resp *http.Response) bool {
 	return false
 }
 
-func redirectTarget(current, location string, allowed map[string]bool) (string, error) {
-	base, err := url.Parse(current)
-	if err != nil {
+func redirectTarget(current *url.URL, location string, allowed map[string]bool) (string, error) {
+	target, err := current.Parse(location)
+	if err != nil || !reachable(target) {
 		return "", refuse("short link leads to an unsupported address")
 	}
-	target, err := base.Parse(location)
-	if err != nil || target.Scheme != "https" || !allowed[strings.ToLower(target.Hostname())] ||
-		(target.Port() != "" && target.Port() != "443") {
+	if host, ok := urlparser.ASCIIHostname(target); !ok || !allowed[host] {
 		return "", refuse("short link leads to an unsupported address")
 	}
 	return target.String(), nil
-}
-
-func hostname(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return ""
-	}
-	return strings.ToLower(u.Hostname())
 }
 
 func refuse(message string) error {

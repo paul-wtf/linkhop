@@ -25,6 +25,17 @@ func (e *UnsupportedError) Is(target error) bool {
 	return target == ErrUnsupportedURL
 }
 
+// ASCIIHostname refuses non-ASCII hosts: ToLower folds U+0130 and U+212A to "i" and "k", but net/http dials the IDNA name instead.
+func ASCIIHostname(u *url.URL) (string, bool) {
+	host := u.Hostname()
+	for i := range len(host) {
+		if host[i] >= 0x80 {
+			return "", false
+		}
+	}
+	return strings.ToLower(host), true
+}
+
 func Unsupported(format string, args ...any) error {
 	return &UnsupportedError{Msg: fmt.Sprintf(format, args...)}
 }
@@ -100,7 +111,10 @@ func Parse(raw string) (adapters.ParsedURL, error) {
 		return adapters.ParsedURL{}, Unsupported("unsupported scheme: %s", u.Scheme)
 	}
 
-	host := strings.ToLower(u.Hostname())
+	host, ok := ASCIIHostname(u)
+	if !ok {
+		return adapters.ParsedURL{}, Unsupported("no matching service for host: %s", u.Hostname())
+	}
 	path := u.EscapedPath()
 	if path == "" {
 		path = "/"

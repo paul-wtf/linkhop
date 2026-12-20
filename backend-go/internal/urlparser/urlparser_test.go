@@ -143,6 +143,8 @@ func TestParseInvalid(t *testing.T) {
 		"https://daily.bandcamp.com/features/foo",
 		"https://artistname.bandcamp.com/merch",
 		"https://open.qobuz.com/playlist/123",
+		"https://open.spot\u0130fy.com/track/6habFhsOp2NvshLv26DqMb",
+		"https://mus\u0130c.youtube.com/watch?v=dQw4w9WgXcQ",
 	}
 	for _, raw := range cases {
 		t.Run(raw, func(t *testing.T) {
