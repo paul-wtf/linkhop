@@ -5,7 +5,6 @@ import (
 	"context"
 	"net/http"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -94,7 +93,7 @@ func (s *Server) resolveMetadataURL(ctx context.Context, contentType models.Cont
 	}
 
 	key := "match:" + s.Adapters.Fingerprint() + ":" + string(contentType) + ":" +
-		strings.ToLower(cleanArtist) + ":" + strings.ToLower(effectiveTitle) + ":" + strings.ToLower(cleanAlbum)
+		matching.PyLower(cleanArtist) + ":" + matching.PyLower(effectiveTitle) + ":" + matching.PyLower(cleanAlbum)
 	var cached any
 	if _, err := s.Cache.Get(ctx, key, &cached); err != nil {
 		return "", err

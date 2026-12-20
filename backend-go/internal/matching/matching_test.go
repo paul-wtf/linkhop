@@ -54,6 +54,23 @@ func replaceAt(s string, i int, r string) string {
 	return s[:i] + r + s[i+1:]
 }
 
+func TestPyLowerFollowsPythonStrLower(t *testing.T) {
+	for in, want := range map[string]string{
+		"ΕΛΛΑΣ":    "ελλας",
+		"ΟΔΥΣΣΕΥΣ": "οδυσσευς",
+		"Σ":        "σ",
+		"ΑΣ ΒΣ":    "ας βς",
+		"İstanbul": "i\xcc\x87stanbul",
+		"KAVINSKY": "kavinsky",
+		"Ünï":      "ünï",
+		"":         "",
+	} {
+		if got := PyLower(in); got != want {
+			t.Errorf("PyLower(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestTitleSimilarity(t *testing.T) {
 	for _, tc := range titleSimilarityParity {
 		near(t, "TitleSimilarity("+tc.a+", "+tc.b+")", TitleSimilarity(tc.a, tc.b), tc.want)

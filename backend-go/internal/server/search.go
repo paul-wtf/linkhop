@@ -4,11 +4,11 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/adapters"
 	"github.com/paul-wtf/linkhop/backend-go/internal/apperr"
+	"github.com/paul-wtf/linkhop/backend-go/internal/matching"
 	"github.com/paul-wtf/linkhop/backend-go/internal/models"
 )
 
@@ -30,7 +30,7 @@ func (s *Server) searchRoute(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	ctx := r.Context()
-	key := "search:" + service + ":" + strings.ToLower(query)
+	key := "search:" + service + ":" + matching.PyLower(query)
 	var cached []models.SearchResult
 	if _, err := s.Cache.Get(ctx, key, &cached); err != nil {
 		return err

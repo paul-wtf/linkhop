@@ -97,16 +97,19 @@ func isCaseIgnorable(r rune) bool {
 	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf, unicode.Lm, unicode.Sk)
 }
 
-// Python lowercases U+03A3 to a final sigma at the end of a word; unicode.ToLower never does.
-func lower(s string) string {
+// PyLower follows Python's str.lower(), which unicode.ToLower does not: U+03A3 becomes a final sigma at the end of a word and U+0130 becomes "i" plus U+0307.
+func PyLower(s string) string {
 	runes := []rune(s)
 	var b strings.Builder
 	for i, r := range runes {
-		if r == 'Σ' {
+		switch r {
+		case 'Σ':
 			b.WriteRune(lowerSigma(runes, i))
-			continue
+		case 'İ':
+			b.WriteString("i̇")
+		default:
+			b.WriteRune(unicode.ToLower(r))
 		}
-		b.WriteRune(unicode.ToLower(r))
 	}
 	return b.String()
 }
@@ -146,7 +149,7 @@ func normalize(s string) string {
 		}
 		b.WriteRune(r)
 	}
-	return lower(b.String())
+	return PyLower(b.String())
 }
 
 // Go's \b is ASCII-only, and every non-ASCII rune left after normalize is a word rune.

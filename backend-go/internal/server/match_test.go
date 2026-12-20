@@ -309,6 +309,26 @@ func TestMatchUsesACachedURLOnlyWhenItIsAString(t *testing.T) {
 	}
 }
 
+func TestMatchKeyLowercasesLikePython(t *testing.T) {
+	for _, tc := range []struct {
+		params []string
+		key    string
+	}{
+		{[]string{"title", "ΕΛΛΑΣ", "artist", "ΟΔΥΣΣΕΥΣ", "album", "Σ"}, "match:deezer+spotify:track:οδυσσευς:ελλας:σ"},
+		{[]string{"title", "İstanbul"}, "match:deezer+spotify:track::i\xcc\x87stanbul:"},
+	} {
+		f := newMatchFixture()
+		env := f.server(t)
+		if err := env.mr.Set(tc.key, `"https://www.deezer.com/track/3135556"`); err != nil {
+			t.Fatal(err)
+		}
+		mustOK(t, env.get(matchPath(tc.params...)))
+		if f.deezerSearches.Load() != 0 {
+			t.Errorf("%v: deezer was searched, want the entry under %q", tc.params, tc.key)
+		}
+	}
+}
+
 func TestMatchCollapsesWhitespaceInTheQuery(t *testing.T) {
 	f := newMatchFixture()
 	var seen models.ResolvedContent

@@ -117,6 +117,14 @@ func TestExtractMusicLinks(t *testing.T) {
 			want: []string{"https://tidal.com/track/1", "https://tidal.com/track/2", "https://tidal.com/track/3"},
 		},
 		{name: "digits that are not an identifier", text: "call 12345 or 1234567890123456", want: nil},
+		{name: "a letter before a UPC", text: "caf\xc3\xa9123456789012", want: nil},
+		{name: "a CJK character before a UPC", text: "\xe9\x9f\xb3\xe6\xa5\xbd123456789012", want: nil},
+		{name: "a letter before an ISRC", text: "\xc3\xa9USRC17607839", want: nil},
+		{name: "a letter after an ISRC", text: "USRC17607839\xc3\xa9", want: nil},
+		{name: "an underscore beside an ISRC", text: "x_USRC17607839 USRC17607839_", want: nil},
+		{name: "a rejected match does not hide a later one", text: "\xc3\xa9123456789012 123456789012", want: []string{"123456789012"}},
+		{name: "punctuation next to an identifier is fine", text: "(USRC17607839) \xe2\x80\x9c123456789012\xe2\x80\x9d", want: []string{"USRC17607839", "123456789012"}},
+		{name: "URLs are not word-bounded", text: "caf\xc3\xa9https://tidal.com/track/1", want: []string{"https://tidal.com/track/1"}},
 		{name: "empty", text: "", want: nil},
 	}
 	for _, tc := range tests {
@@ -274,26 +282,39 @@ func TestBatchItemsKeepInputOrder(t *testing.T) {
 }
 
 func TestBatchConvertsFourAtATime(t *testing.T) {
-	var running, peak atomic.Int32
+	var started atomic.Int32
+	release := make(chan struct{})
 	env := newBatchServer(t, func(ctx context.Context, p adapters.ParsedURL) (*models.ResolvedContent, error) {
-		n := running.Add(1)
-		defer running.Add(-1)
-		for {
-			old := peak.Load()
-			if n <= old || peak.CompareAndSwap(old, n) {
-				break
-			}
-		}
+		started.Add(1)
 		select {
-		case <-time.After(30 * time.Millisecond):
+		case <-release:
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
 		return tidalTrack(p.ID), nil
 	})
-	mustBatch(t, postBatch(env, urlsBody(trackURLs(12)...)))
-	if got := peak.Load(); got != 4 {
-		t.Errorf("peak concurrent conversions = %d, want 4", got)
+	rec := make(chan *httptest.ResponseRecorder, 1)
+	go func() { rec <- postBatch(env, urlsBody(trackURLs(12)...)) }()
+
+	waitFor(t, "four conversions in flight", func() bool { return started.Load() >= 4 })
+	time.Sleep(100 * time.Millisecond)
+	if got := started.Load(); got != 4 {
+		t.Fatalf("%d conversions in flight while none had finished, want 4", got)
+	}
+	close(release)
+	if got := mustBatch(t, <-rec); len(got.Items) != 12 || started.Load() != 12 {
+		t.Errorf("items = %d, conversions started = %d, want 12 each", len(got.Items), started.Load())
+	}
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
@@ -351,13 +372,7 @@ func TestBatchStopsStartingConversionsOnceTheRequestIsCancelled(t *testing.T) {
 		env.do(req)
 	}()
 
-	deadline := time.Now().Add(5 * time.Second)
-	for started.Load() < 4 {
-		if time.Now().After(deadline) {
-			t.Fatalf("only %d conversions started", started.Load())
-		}
-		time.Sleep(time.Millisecond)
-	}
+	waitFor(t, "four conversions in flight", func() bool { return started.Load() >= 4 })
 	cancel()
 	select {
 	case <-done:

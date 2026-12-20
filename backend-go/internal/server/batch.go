@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"runtime/debug"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/sync/errgroup"
 
@@ -43,10 +45,48 @@ func isRecognized(candidate string) bool {
 	return err == nil
 }
 
+func isWordRune(r rune) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.IsNumber(r)
+}
+
+// RE2's \b only knows ASCII word characters. Python's also treats "é" or "音" beside an identifier as part of a word, so the identifier alternatives get that check here; URLs and spotify: URIs have no \b.
+func wordBounded(text string, start, end int) bool {
+	token := text[start:end]
+	if hasPrefixFold(token, "http://") || hasPrefixFold(token, "https://") || hasPrefixFold(token, "spotify:") {
+		return true
+	}
+	before, _ := utf8.DecodeLastRuneInString(text[:start])
+	after, _ := utf8.DecodeRuneInString(text[end:])
+	return (start == 0 || !isWordRune(before)) && (end == len(text) || !isWordRune(after))
+}
+
+func hasPrefixFold(s, prefix string) bool {
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
+}
+
+func findTokens(text string) []string {
+	var tokens []string
+	for pos := 0; pos < len(text); {
+		loc := tokenRE.FindStringIndex(text[pos:])
+		if loc == nil {
+			break
+		}
+		start, end := pos+loc[0], pos+loc[1]
+		if wordBounded(text, start, end) {
+			tokens = append(tokens, text[start:end])
+			pos = end
+			continue
+		}
+		_, width := utf8.DecodeRuneInString(text[start:])
+		pos = start + width
+	}
+	return tokens
+}
+
 func ExtractMusicLinks(text string) []string {
 	seen := map[string]bool{}
 	var found []string
-	for _, token := range tokenRE.FindAllString(text, -1) {
+	for _, token := range findTokens(text) {
 		candidate := strings.TrimRight(token, trailingPunct)
 		if candidate == "" || seen[candidate] {
 			continue

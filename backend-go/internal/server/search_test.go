@@ -155,6 +155,22 @@ func TestSearchEncodesMissingArtistsAsAnEmptyList(t *testing.T) {
 	}
 }
 
+func TestSearchKeyLowercasesLikePython(t *testing.T) {
+	for query, key := range map[string]string{
+		"ΕΛΛΑΣ":    "search:deezer:ελλας",
+		"İstanbul": "search:deezer:i\xcc\x87stanbul",
+	} {
+		deezer := newSearching("deezer")
+		env := newTestServer(t, withAdapters(deezer))
+		if err := env.mr.Set(key, "[]"); err != nil {
+			t.Fatal(err)
+		}
+		if got := env.get(searchPath(query)).Body.String(); got != `{"results":[]}` || len(deezer.seen()) != 0 {
+			t.Errorf("%q: body = %s, queries = %q, want the entry under %q", query, got, deezer.seen(), key)
+		}
+	}
+}
+
 func TestSearchWithoutASearchableServiceIsUnavailable(t *testing.T) {
 	env := newTestServer(t, withAdapters(newFakeAdapter("spotify")))
 	assertError(t, env.get(searchPath("kavinsky")), http.StatusServiceUnavailable,
