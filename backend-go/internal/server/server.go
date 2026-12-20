@@ -99,7 +99,10 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/playlist", s.playlistRoute, withRateLimit())
 	s.handle("GET /api/v1/oembed", s.oembed)
 	s.handle("GET /c/{short_id}/og.png", s.shareOGImage)
+	s.handle("GET /c/{short_id}/{service}", s.shareServiceRoute, withRateLimit())
 	s.handle("GET /c/{short_id}", s.sharePage)
+	s.handle("GET /go/{service}", s.goRoute, withRateLimit())
+	s.handle("GET /match", s.matchRedirect, withRateLimit())
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {

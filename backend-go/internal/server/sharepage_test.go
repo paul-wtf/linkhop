@@ -587,6 +587,12 @@ func TestMuxRoutesOGBeforeService(t *testing.T) {
 	if got := fx.env.get("/c/" + fx.id).Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
 		t.Errorf("page content type = %q", got)
 	}
+
+	assertError(t, fx.env.get("/c/abc/spotify"), http.StatusNotFound, "share_not_found", "short id not found: abc")
+	redirect := fx.env.get("/c/" + fx.id + "/spotify")
+	if redirect.Code != http.StatusFound || redirect.Header().Get("Location") != spotifyTrackURL {
+		t.Errorf("/c/<id>/spotify = %d, Location %q, want the redirect handler", redirect.Code, redirect.Header().Get("Location"))
+	}
 }
 
 // The expected values come from Python's urlparse and the share path regex.
