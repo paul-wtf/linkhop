@@ -80,6 +80,8 @@ func TestPlaylistNotFound(t *testing.T) {
 	cases := map[string]http.HandlerFunc{
 		"http not found": func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) },
 		"no data":        respond(`{"data": null}`),
+		"empty data":     respond(`{"data": {}}`),
+		"empty document": respond(`{}`),
 	}
 	for name, handler := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -79,11 +79,18 @@ func TestPlaylistFallbacks(t *testing.T) {
 }
 
 func TestPlaylistNotFound(t *testing.T) {
-	_, a := newFakeSpotify(t, nil, map[string]http.HandlerFunc{
-		"GET /playlists/missing": func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) },
-	})
-	got, err := a.Playlist(context.Background(), "missing", 50)
-	if got != nil || err != nil {
-		t.Fatalf("Playlist = %+v, %v, want nil, nil", got, err)
+	cases := map[string]http.HandlerFunc{
+		"http not found": func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) },
+		"empty object":   respond(`{}`),
+		"null":           respond(`null`),
+	}
+	for name, handler := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, a := newFakeSpotify(t, nil, map[string]http.HandlerFunc{"GET /playlists/missing": handler})
+			got, err := a.Playlist(context.Background(), "missing", 50)
+			if got != nil || err != nil {
+				t.Fatalf("Playlist = %+v, %v, want nil, nil", got, err)
+			}
+		})
 	}
 }

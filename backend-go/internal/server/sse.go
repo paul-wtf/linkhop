@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"net/http"
@@ -32,7 +33,7 @@ func newSSE(w http.ResponseWriter) (*sseWriter, error) {
 var errClientGone = errors.New("client went away")
 
 func (e *sseWriter) send(event string, data any) error {
-	body, err := models.Marshal(data)
+	body, err := models.Marshal(data, jsontext.EscapeForJS(true))
 	if err != nil {
 		return err
 	}

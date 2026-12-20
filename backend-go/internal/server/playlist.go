@@ -127,7 +127,7 @@ func (s *Server) convertTracks(ctx context.Context, r *http.Request, tracks []ad
 	defer cancel()
 
 	jobs := make(chan int)
-	results := make(chan models.PlaylistTrackResult)
+	results := make(chan models.PlaylistTrackResult, len(tracks))
 	var workers sync.WaitGroup
 	for range min(playlistConcurrency, len(tracks)) {
 		workers.Go(func() {

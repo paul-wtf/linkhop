@@ -35,15 +35,15 @@ func (a *Adapter) Playlist(ctx context.Context, id string, limit int) (*adapters
 	}
 
 	contents := navList(playlistShelf(data), "contents")
-	entries := playlistEntries(contents)
+	entries, _ := playlistEntries(contents)
 	for token := continuationToken(contents); token != "" && len(entries) < limit; {
 		page, err := a.post(ctx, "browse", map[string]any{"continuation": token})
 		if err != nil {
 			return nil, err
 		}
 		more := navList(page, "onResponseReceivedActions", 0, "appendContinuationItemsAction", "continuationItems")
-		parsed := playlistEntries(more)
-		if len(parsed) == 0 {
+		parsed, items := playlistEntries(more)
+		if items == 0 {
 			break
 		}
 		entries = append(entries, parsed...)
@@ -160,18 +160,19 @@ func continuationToken(items []any) string {
 	return ""
 }
 
-func playlistEntries(items []any) []playlistEntry {
-	var entries []playlistEntry
+// playlistEntries also counts the list items it read, deleted songs included, so a page of only deleted songs is not taken for the end.
+func playlistEntries(items []any) (entries []playlistEntry, read int) {
 	for _, item := range items {
 		data := nav(item, "musicResponsiveListItemRenderer")
 		if data == nil {
 			continue
 		}
+		read++
 		if e, ok := playlistItem(data); ok {
 			entries = append(entries, e)
 		}
 	}
-	return entries
+	return entries, read
 }
 
 func flexColumn(data any, index int) []any {

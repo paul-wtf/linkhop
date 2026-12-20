@@ -3,21 +3,15 @@ package tidal
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"net/url"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/adapters"
+	"github.com/paul-wtf/linkhop/backend-go/internal/models"
 )
 
 type playlistDoc struct {
-	Data *struct {
-		Attributes struct {
-			Name          string `json:"name"`
-			NumberOfItems int    `json:"numberOfItems"`
-		} `json:"attributes"`
-		Relationships struct {
-			Items jsonAPIRelationship `json:"items"`
-		} `json:"relationships"`
-	} `json:"data"`
+	Data     json.RawMessage `json:"data"`
 	Included []struct {
 		jsonAPIRef
 		Attributes struct {
@@ -26,13 +20,27 @@ type playlistDoc struct {
 	} `json:"included"`
 }
 
+type playlistData struct {
+	Attributes struct {
+		Name          string `json:"name"`
+		NumberOfItems int    `json:"numberOfItems"`
+	} `json:"attributes"`
+	Relationships struct {
+		Items jsonAPIRelationship `json:"items"`
+	} `json:"relationships"`
+}
+
 var _ adapters.PlaylistFetcher = (*Adapter)(nil)
 
 func (a *Adapter) Playlist(ctx context.Context, id string, limit int) (*adapters.Playlist, error) {
 	var doc playlistDoc
 	found, err := a.get(ctx, "/playlists/"+url.PathEscape(id), url.Values{"include": {"items"}}, &doc)
-	if err != nil || !found || doc.Data == nil {
+	if err != nil || !found || adapters.EmptyJSON(doc.Data) {
 		return nil, err
+	}
+	var data playlistData
+	if err := models.Unmarshal(doc.Data, &data); err != nil {
+		return nil, &adapters.AdapterError{Service: "tidal", Message: "invalid playlist payload: " + err.Error()}
 	}
 
 	titles := map[string]string{}
@@ -41,7 +49,7 @@ func (a *Adapter) Playlist(ctx context.Context, id string, limit int) (*adapters
 			titles[obj.ID] = obj.Attributes.Title
 		}
 	}
-	refs := doc.Data.Relationships.Items.Data
+	refs := data.Relationships.Items.Data
 	var tracks []adapters.PlaylistTrack
 	for _, ref := range refs[:min(limit, len(refs))] {
 		if ref.ID == "" {
@@ -53,7 +61,7 @@ func (a *Adapter) Playlist(ctx context.Context, id string, limit int) (*adapters
 			Artists: []string{},
 		})
 	}
-	attrs := doc.Data.Attributes
+	attrs := data.Attributes
 	return &adapters.Playlist{
 		Service:     a.ServiceID(),
 		ID:          id,

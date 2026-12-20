@@ -370,6 +370,25 @@ func TestPlaylistStreamSendsMetaThenTracksThenDone(t *testing.T) {
 	}
 }
 
+// The frontend reads each event with /^data: (.*)$/m, and "." does not match U+2028 or U+2029.
+func TestPlaylistStreamEscapesJavaScriptLineSeparators(t *testing.T) {
+	lineSep, paraSep := string(rune(0x2028)), string(rune(0x2029))
+	pl := drivePlaylist()
+	pl.Title = "Drive" + lineSep + "Night" + paraSep
+	body := newPlaylistServer(t, pl).get(playlistPath("/api/v1/playlist/stream", "url", drivePlaylistURL)).Body.String()
+	if strings.ContainsAny(body, lineSep+paraSep) {
+		t.Errorf("stream carries a raw line separator: %q", body)
+	}
+	events := parseEvents(t, body)
+	escaped := `"title":"Drive` + `\` + `u2028Night` + `\` + `u2029"`
+	if events[0].name != "meta" || !strings.Contains(events[0].data, escaped) {
+		t.Errorf("meta = %s", events[0].data)
+	}
+	if meta := decodeEvent[models.PlaylistMeta](t, events[0]); meta.Title != pl.Title {
+		t.Errorf("decoded title = %q", meta.Title)
+	}
+}
+
 func TestPlaylistStreamOfAnEmptyPlaylist(t *testing.T) {
 	pl := drivePlaylist()
 	pl.Tracks, pl.TotalTracks = nil, 0

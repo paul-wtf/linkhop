@@ -3,9 +3,11 @@ package spotify
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"net/url"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/adapters"
+	"github.com/paul-wtf/linkhop/backend-go/internal/models"
 )
 
 const playlistFields = "id,name,external_urls,owner(display_name),images," +
@@ -44,10 +46,14 @@ type playlistTrack struct {
 var _ adapters.PlaylistFetcher = (*Adapter)(nil)
 
 func (a *Adapter) Playlist(ctx context.Context, id string, limit int) (*adapters.Playlist, error) {
-	var doc *playlistDoc
-	found, err := a.get(ctx, "/playlists/"+url.PathEscape(id), url.Values{"fields": {playlistFields}}, &doc)
-	if err != nil || !found || doc == nil {
+	var raw json.RawMessage
+	found, err := a.get(ctx, "/playlists/"+url.PathEscape(id), url.Values{"fields": {playlistFields}}, &raw)
+	if err != nil || !found || adapters.EmptyJSON(raw) {
 		return nil, err
+	}
+	var doc playlistDoc
+	if err := models.Unmarshal(raw, &doc); err != nil {
+		return nil, &adapters.AdapterError{Service: "spotify", Message: "invalid playlist payload: " + err.Error()}
 	}
 
 	items := doc.Tracks.Items

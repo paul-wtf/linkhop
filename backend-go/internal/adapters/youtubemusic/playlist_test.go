@@ -252,6 +252,31 @@ func TestPlaylistFollowsContinuationsUntilTheLimit(t *testing.T) {
 	}
 }
 
+func TestPlaylistReadsPastAPageOfDeletedSongs(t *testing.T) {
+	pages := map[any]string{
+		nil:    browsePage(t, syntheticHeader, listItem("aaaaaaaaaa1", "One", "A", "X", "3:05"), continuationItem("tok1")),
+		"tok1": continuationPage(t, listItem("", "Song deleted", "B", "Y", "1:00"), listItem("", "Song deleted", "C", "Z", "1:00"), continuationItem("tok2")),
+		"tok2": continuationPage(t, listItem("aaaaaaaaaa2", "Two", "D", "W", "2:00")),
+	}
+	a, rec := newFakeYTM(t, nil, map[string]http.HandlerFunc{
+		"POST /youtubei/v1/browse": func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]any
+			json.NewDecoder(r.Body).Decode(&body)
+			w.Write([]byte(pages[body["continuation"]]))
+		},
+	})
+	got, err := a.Playlist(context.Background(), "PLdeleted", 50)
+	if err != nil || got == nil {
+		t.Fatalf("Playlist = %v, %v", got, err)
+	}
+	if urls := trackURLs(got.Tracks); !slices.Equal(urls, watchURLs([]string{"aaaaaaaaaa1", "aaaaaaaaaa2"})) {
+		t.Errorf("tracks = %v", urls)
+	}
+	if n := len(rec.calls("/youtubei/v1/browse")); n != 3 {
+		t.Errorf("browse calls = %d, want 3", n)
+	}
+}
+
 func TestPlaylistCountsFetchedTracksWithoutATrackCount(t *testing.T) {
 	executor := map[string]any{"continuationItemRenderer": map[string]any{"continuationEndpoint": map[string]any{
 		"commandExecutorCommand": map[string]any{"commands": []any{
