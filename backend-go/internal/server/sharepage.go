@@ -55,7 +55,6 @@ func (c *shellCache) clock() time.Time {
 	return time.Now()
 }
 
-// settled reports whether no fetch is due: the shell is fresh, or a refresh failed a moment ago.
 func (c *shellCache) settled() (html string, have, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

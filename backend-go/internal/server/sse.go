@@ -29,7 +29,6 @@ func newSSE(w http.ResponseWriter) (*sseWriter, error) {
 	return e, nil
 }
 
-// errClientGone marks a write that failed once the response had started: the client closed the connection.
 var errClientGone = errors.New("client went away")
 
 func (e *sseWriter) send(event string, data any) error {

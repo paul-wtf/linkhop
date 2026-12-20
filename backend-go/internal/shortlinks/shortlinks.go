@@ -40,8 +40,6 @@ var (
 	)
 )
 
-// A redirect may only lead to hosts of the shortener's own service, so a short
-// link cannot steer the backend toward unrelated hosts.
 var allowedHops = buildAllowedHops()
 
 func unite(sets ...map[string]bool) map[string]bool {
