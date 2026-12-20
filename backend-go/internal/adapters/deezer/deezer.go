@@ -39,6 +39,14 @@ type apiError struct {
 	Code    int    `json:"code"`
 }
 
+// requestError keeps what get saw, so a playlist lookup can treat every Deezer refusal as not found; status is 0 for an error payload.
+type requestError struct {
+	*adapters.AdapterError
+	status int
+}
+
+func (e *requestError) Unwrap() error { return e.AdapterError }
+
 type track struct {
 	ID       int    `json:"id"`
 	Link     string `json:"link"`
@@ -112,7 +120,10 @@ func (a *Adapter) get(ctx context.Context, path string, params url.Values, out a
 	if resp.StatusCode >= 400 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
 		a.log.WarnContext(ctx, "request failed", "request", "GET "+path, "status_code", resp.StatusCode, "body", string(body))
-		return false, &adapters.AdapterError{Service: "deezer", Message: fmt.Sprintf("GET %s: %d", path, resp.StatusCode)}
+		return false, &requestError{
+			AdapterError: &adapters.AdapterError{Service: "deezer", Message: fmt.Sprintf("GET %s: %d", path, resp.StatusCode)},
+			status:       resp.StatusCode,
+		}
 	}
 
 	body, err := io.ReadAll(resp.Body)
@@ -132,7 +143,7 @@ func (a *Adapter) get(ctx context.Context, path string, params url.Values, out a
 		}
 		a.log.WarnContext(ctx, "request failed", "request", "GET "+path, "error_code", e.Code, "error_type", e.Type, "message", e.Message)
 		msg := strings.TrimSpace(fmt.Sprintf("GET %s: error %d %s", path, e.Code, e.Message))
-		return false, &adapters.AdapterError{Service: "deezer", Message: msg}
+		return false, &requestError{AdapterError: &adapters.AdapterError{Service: "deezer", Message: msg}}
 	}
 
 	if err := json.Unmarshal(body, out); err != nil {
