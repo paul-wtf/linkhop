@@ -159,17 +159,42 @@ func TestLoadIsCaseInsensitive(t *testing.T) {
 	}
 }
 
-func TestLoadGetenv(t *testing.T) {
-	env := map[string]string{"LINKHOP_TIDAL_COUNTRY": "SE", "LINKHOP_CACHE_TTL": "30"}
-	s, err := Load(func(k string) string { return env[k] })
-	if err != nil {
+func TestLoadFirstDuplicateWins(t *testing.T) {
+	s := mustLoadFrom(t, "LINKHOP_TIDAL_COUNTRY=SE", "linkhop_tidal_country=FR")
+	if s.TidalCountry != "SE" {
+		t.Errorf("TidalCountry = %q, want SE", s.TidalCountry)
+	}
+}
+
+func TestDotEnvLowercaseDoesNotBeatRealEnvironment(t *testing.T) {
+	t.Setenv("LINKHOP_TIDAL_COUNTRY", "SE")
+	t.Setenv("linkhop_tidal_country", "")
+	os.Unsetenv("linkhop_tidal_country")
+
+	path := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(path, []byte("linkhop_tidal_country=FR\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if s.TidalCountry != "SE" || s.CacheTTL != 30*time.Second {
-		t.Errorf("got %+v", s)
+	if err := LoadDotEnv(path); err != nil {
+		t.Fatal(err)
 	}
-	if s.Addr != ":8080" {
-		t.Errorf("Addr = %q, want default", s.Addr)
+	s := mustLoadFrom(t, os.Environ()...)
+	if s.TidalCountry != "SE" {
+		t.Errorf("TidalCountry = %q, want SE from the real environment", s.TidalCountry)
+	}
+}
+
+func TestLoadSetButEmpty(t *testing.T) {
+	s := mustLoadFrom(t, "LINKHOP_TIDAL_COUNTRY=", "LINKHOP_CORS_ALLOW_ORIGINS=")
+	if s.TidalCountry != "" {
+		t.Errorf("TidalCountry = %q, want empty", s.TidalCountry)
+	}
+	if len(s.CORSAllowOrigins) != 0 {
+		t.Errorf("CORSAllowOrigins = %q, want none", s.CORSAllowOrigins)
+	}
+	_, err := LoadFrom([]string{"LINKHOP_ENABLE_QOBUZ="})
+	if err == nil || !strings.Contains(err.Error(), "LINKHOP_ENABLE_QOBUZ") {
+		t.Errorf("err = %v, want one naming LINKHOP_ENABLE_QOBUZ", err)
 	}
 }
 

@@ -50,19 +50,16 @@ type Settings struct {
 
 type lookup func(name string) (string, bool)
 
-// Load cannot tell an empty variable from an unset one, so empty counts as unset.
-func Load(getenv func(string) string) (Settings, error) {
-	return load(func(name string) (string, bool) {
-		v := getenv(name)
-		return v, v != ""
-	})
-}
-
 func LoadFrom(environ []string) (Settings, error) {
 	vars := make(map[string]string, len(environ))
 	for _, kv := range environ {
-		if k, v, ok := strings.Cut(kv, "="); ok {
-			vars[strings.ToLower(k)] = v
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok {
+			continue
+		}
+		k = strings.ToLower(k)
+		if _, dup := vars[k]; !dup {
+			vars[k] = v
 		}
 	}
 	return load(func(name string) (string, bool) {
@@ -140,8 +137,8 @@ type loader struct {
 	errs   []error
 }
 
-func load(lookup lookup) (Settings, error) {
-	l := &loader{lookup: lookup}
+func load(get lookup) (Settings, error) {
+	l := &loader{lookup: get}
 	s := Settings{
 		DatabaseURL: l.str("postgresql+asyncpg://linkhop:linkhop@localhost:5432/linkhop", "DATABASE_URL"),
 		RedisURL:    l.str("redis://localhost:6379/0", "REDIS_URL"),
