@@ -21,7 +21,11 @@ import (
 	"github.com/paul-wtf/linkhop/backend-go/internal/ogimage"
 )
 
-const shellTTL = 60 * time.Second
+const (
+	shellTTL       = 60 * time.Second
+	shellBackoff   = 5 * time.Second
+	maxShellLength = 4 << 20
+)
 
 var ogTypes = map[models.ContentType]string{
 	models.ContentTypeTrack:  "music.song",
@@ -35,12 +39,13 @@ var sharePathRE = regexp.MustCompile(`^/c/([A-Za-z0-9_-]+)/?$`)
 var htmlEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#x27;")
 
 type shellCache struct {
-	mu      sync.Mutex
-	html    string
-	have    bool
-	fetched time.Time
-	group   singleflight.Group
-	now     func() time.Time
+	mu       sync.Mutex
+	html     string
+	have     bool
+	fetched  time.Time
+	failedAt time.Time
+	group    singleflight.Group
+	now      func() time.Time
 }
 
 func (c *shellCache) clock() time.Time {
@@ -50,36 +55,38 @@ func (c *shellCache) clock() time.Time {
 	return time.Now()
 }
 
-func (c *shellCache) fresh() (string, bool) {
+// settled reports whether no fetch is due: the shell is fresh, or a refresh failed a moment ago.
+func (c *shellCache) settled() (html string, have, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.html, c.have && c.clock().Sub(c.fetched) < shellTTL
+	now := c.clock()
+	fresh := c.have && now.Sub(c.fetched) < shellTTL
+	backingOff := !c.failedAt.IsZero() && now.Sub(c.failedAt) < shellBackoff
+	return c.html, c.have, fresh || backingOff
 }
 
 // A failed refresh serves the previous shell, which still boots the app; with no shell at all the caller falls back to a bare page.
 func (c *shellCache) get(ctx context.Context, fetch func(context.Context) (string, error)) (string, bool) {
-	if html, ok := c.fresh(); ok {
-		return html, true
+	if html, have, ok := c.settled(); ok {
+		return html, have
 	}
-	_, err, _ := c.group.Do("shell", func() (any, error) {
-		if _, ok := c.fresh(); ok {
+	_, _, _ = c.group.Do("shell", func() (any, error) {
+		if _, _, ok := c.settled(); ok {
 			return nil, nil
 		}
 		html, err := fetch(context.WithoutCancel(ctx))
+		c.mu.Lock()
+		defer c.mu.Unlock()
 		if err != nil {
+			c.failedAt = c.clock()
 			return nil, err
 		}
-		c.mu.Lock()
-		c.html, c.have, c.fetched = html, true, c.clock()
-		c.mu.Unlock()
+		c.html, c.have, c.fetched, c.failedAt = html, true, c.clock(), time.Time{}
 		return nil, nil
 	})
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if err != nil {
-		return c.html, c.have
-	}
-	return c.html, true
+	return c.html, c.have
 }
 
 func (s *Server) fetchShell(ctx context.Context) (string, error) {
@@ -99,8 +106,14 @@ func (s *Server) fetchShell(ctx context.Context) (string, error) {
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return "", fmt.Errorf("frontend answered %s", resp.Status)
 	}
-	body, err := io.ReadAll(resp.Body)
-	return string(body), err
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxShellLength+1))
+	if err != nil {
+		return "", err
+	}
+	if len(body) > maxShellLength {
+		return "", fmt.Errorf("frontend shell is larger than %d bytes", maxShellLength)
+	}
+	return string(body), nil
 }
 
 func (s *Server) frontendShell(ctx context.Context) (string, bool) {

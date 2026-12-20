@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/paul-wtf/linkhop/backend-go/internal/db"
 	"github.com/paul-wtf/linkhop/backend-go/internal/models"
 )
 
@@ -24,6 +25,7 @@ type fakeFrontend struct {
 	url     string
 	hits    atomic.Int32
 	status  atomic.Int32
+	body    atomic.Pointer[string]
 	started chan struct{}
 	release chan struct{}
 }
@@ -43,7 +45,11 @@ func newFakeFrontend(t *testing.T) *fakeFrontend {
 			<-f.release
 		}
 		w.WriteHeader(int(f.status.Load()))
-		_, _ = io.WriteString(w, frontendIndex)
+		body := frontendIndex
+		if p := f.body.Load(); p != nil {
+			body = *p
+		}
+		_, _ = io.WriteString(w, body)
 	}))
 	t.Cleanup(srv.Close)
 	f.url = srv.URL
@@ -230,9 +236,142 @@ func TestSharePageKeepsAStaleShellWhenTheRefreshFails(t *testing.T) {
 		t.Errorf("frontend hits = %d, want a failed refresh", got)
 	}
 	fe.status.Store(http.StatusOK)
+	now = now.Add(shellBackoff)
 	fx.env.get("/c/" + fx.id)
 	if got := fe.hits.Load(); got != 3 {
-		t.Errorf("frontend hits = %d, want a retry on the next request", got)
+		t.Errorf("frontend hits = %d, want a retry once the backoff is over", got)
+	}
+}
+
+func TestSharePageBacksOffAfterAFailedFetch(t *testing.T) {
+	fe := newFakeFrontend(t)
+	fe.status.Store(http.StatusBadGateway)
+	fx := newShareFixture(t, nil, withFrontend(fe))
+	now := time.Now()
+	fx.env.srv.shell.now = func() time.Time { return now }
+
+	for range 3 {
+		rec := fx.env.get("/c/" + fx.id)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `<meta http-equiv="refresh"`) {
+			t.Fatalf("fallback page = %d %s", rec.Code, rec.Body)
+		}
+		now = now.Add(shellBackoff / 4)
+	}
+	if got := fe.hits.Load(); got != 1 {
+		t.Errorf("frontend hits within the backoff = %d, want 1", got)
+	}
+	now = now.Add(shellBackoff)
+	fx.env.get("/c/" + fx.id)
+	if got := fe.hits.Load(); got != 2 {
+		t.Errorf("frontend hits after the backoff = %d, want 2", got)
+	}
+
+	fe.status.Store(http.StatusOK)
+	now = now.Add(shellBackoff)
+	rec := fx.env.get("/c/" + fx.id)
+	if got := fe.hits.Load(); got != 3 || !strings.Contains(rec.Body.String(), `<div id="app"></div>`) {
+		t.Errorf("recovery: hits = %d, body = %s", got, rec.Body)
+	}
+}
+
+func TestSharePageServesTheStaleShellDuringTheBackoff(t *testing.T) {
+	fe := newFakeFrontend(t)
+	fx := newShareFixture(t, nil, withFrontend(fe))
+	now := time.Now()
+	fx.env.srv.shell.now = func() time.Time { return now }
+
+	fx.env.get("/c/" + fx.id)
+	fe.status.Store(http.StatusBadGateway)
+	now = now.Add(shellTTL + time.Second)
+	for range 2 {
+		if rec := fx.env.get("/c/" + fx.id); !strings.Contains(rec.Body.String(), `<div id="app"></div>`) {
+			t.Fatalf("stale page = %d %s", rec.Code, rec.Body)
+		}
+	}
+	if got := fe.hits.Load(); got != 2 {
+		t.Errorf("frontend hits = %d, want 2 (first fetch and one failed refresh)", got)
+	}
+}
+
+func TestSharePageRejectsAnOversizedShell(t *testing.T) {
+	fe := newFakeFrontend(t)
+	fx := newShareFixture(t, nil, withFrontend(fe))
+	now := time.Now()
+	fx.env.srv.shell.now = func() time.Time { return now }
+
+	exact := frontendIndex + strings.Repeat(" ", maxShellLength-len(frontendIndex))
+	fe.body.Store(&exact)
+	if rec := fx.env.get("/c/" + fx.id); !strings.Contains(rec.Body.String(), "og:title") || !strings.Contains(rec.Body.String(), `<div id="app"></div>`) {
+		t.Fatalf("a shell of exactly the limit was refused: %.200s", rec.Body)
+	}
+
+	over := exact + "<!--over-->"
+	fe.body.Store(&over)
+	now = now.Add(shellTTL + shellBackoff)
+	rec := fx.env.get("/c/" + fx.id)
+	if got := fe.hits.Load(); got != 2 {
+		t.Fatalf("frontend hits = %d, want 2", got)
+	}
+	if strings.Contains(rec.Body.String(), "<!--over-->") || !strings.Contains(rec.Body.String(), "og:title") {
+		t.Errorf("an oversized refresh replaced the stale shell")
+	}
+
+	fresh := newShareFixture(t, nil, withFrontend(fe))
+	rec = fresh.env.get("/c/" + fresh.id)
+	if strings.Contains(rec.Body.String(), "<!--over-->") || !strings.Contains(rec.Body.String(), `<meta http-equiv="refresh"`) {
+		t.Errorf("without a stale shell the oversized one must fall back: %.200s", rec.Body)
+	}
+}
+
+func TestPreviewEscapesHostileInputEverywhere(t *testing.T) {
+	src := nightcall()
+	src.Title = `A&B <c> "d" 'e'`
+	src.Artists = []string{`X & <Y>`}
+	const escapedTitle = `A&amp;B &lt;c&gt; &quot;d&quot; &#x27;e&#x27; · X &amp; &lt;Y&gt;`
+	wants := []string{
+		"<title>" + escapedTitle + " · linkhop</title>",
+		`<meta property="og:title" content="` + escapedTitle + `" />`,
+		`title="` + escapedTitle + `" />`,
+	}
+	for name, mutate := range map[string]func(*Deps){
+		"with shell":    withFrontend(newFakeFrontend(t)),
+		"without shell": func(d *Deps) {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fx := newShareFixture(t, src, mutate)
+			html := fx.env.get("/c/" + fx.id).Body.String()
+			for _, want := range wants {
+				if !strings.Contains(html, want) {
+					t.Errorf("page lacks %s\n%s", want, html)
+				}
+			}
+			for _, raw := range []string{`<c>`, `"d"`, `'e'`, `<Y>`} {
+				if strings.Contains(html, raw) {
+					t.Errorf("page contains the raw %s\n%s", raw, html)
+				}
+			}
+		})
+	}
+}
+
+func TestFallbackPageEscapesTheForwardTarget(t *testing.T) {
+	shares := newMemShares()
+	shares.rows["hostile"] = db.Conversion{ShortID: "hostile", SourceURL: `https://x.test/a"<b>&c='d'`}
+	env := newConvertServer(t, func(d *Deps) { d.Shares = shares })
+
+	html := env.get("/c/hostile").Body.String()
+	target := `/?url=https%3A%2F%2Fx.test%2Fa%22%3Cb%3E%26c%3D%27d%27`
+	for _, want := range []string{
+		`<meta http-equiv="refresh" content="0; url=` + target + `" />`,
+		`<body><a href="` + target + `">linkhop</a></body>`,
+		`<title>linkhop · linkhop</title>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("page lacks %s\n%s", want, html)
+		}
+	}
+	if strings.Contains(html, `a"<b>`) || strings.Contains(html, "c='d'") {
+		t.Errorf("the source URL reached the page unquoted: %s", html)
 	}
 }
 
