@@ -4,53 +4,15 @@
  */
 
 export interface paths {
-    "/api/v1/health": {
+    "/api/v1/c/{short_id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Health */
-        get: operations["health_api_v1_health_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/services": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Services */
-        get: operations["list_services_api_v1_services_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/convert/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Convert Stream
-         * @description Server-sent events: `source`, one `target` per service as it answers, then
-         *     `done` with the same body as `/convert`.
-         */
-        get: operations["convert_stream_api_v1_convert_stream_get"];
+        /** Open Share */
+        get: operations["open_share_api_v1_c__short_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -93,15 +55,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/playlist/stream": {
+    "/api/v1/convert/stream": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Playlist Stream */
-        get: operations["playlist_stream_api_v1_playlist_stream_get"];
+        /**
+         * Convert Stream
+         * @description Server-sent events: `source`, one `target` per service as it answers, then
+         *     `done` with the same body as `/convert`.
+         */
+        get: operations["convert_stream_api_v1_convert_stream_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -110,15 +76,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/playlist": {
+    "/api/v1/health": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Playlist */
-        get: operations["playlist_api_v1_playlist_get"];
+        /** Health */
+        get: operations["health_api_v1_health_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -144,15 +110,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/c/{short_id}": {
+    "/api/v1/oembed": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Open Share */
-        get: operations["open_share_api_v1_c__short_id__get"];
+        /** Oembed */
+        get: operations["oembed_api_v1_oembed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Playlist */
+        get: operations["playlist_api_v1_playlist_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlist/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Playlist Stream */
+        get: operations["playlist_stream_api_v1_playlist_stream_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -178,15 +178,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/oembed": {
+    "/api/v1/services": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Oembed */
-        get: operations["oembed_api_v1_oembed_get"];
+        /** List Services */
+        get: operations["list_services_api_v1_services_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -199,263 +199,136 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** BatchConvertItem */
         BatchConvertItem: {
-            /** Url */
-            url: string;
-            /**
-             * Status
-             * @enum {string}
-             */
+            error?: null | components["schemas"]["ErrorBody"];
+            result?: null | components["schemas"]["ConvertResponse"];
+            /** @enum {string} */
             status: "ok" | "error";
-            result?: components["schemas"]["ConvertResponse"] | null;
-            error?: components["schemas"]["ErrorBody"] | null;
+            url: string;
         };
-        /** BatchConvertRequest */
         BatchConvertRequest: {
-            /** Urls */
-            urls?: string[] | null;
-            /** Text */
-            text?: string | null;
-            /** Targets */
-            targets?: string[] | null;
-            /**
-             * Share
-             * @default false
-             */
+            /** @default false */
             share: boolean;
+            targets?: string[] | null;
+            text?: null | string;
+            urls?: string[] | null;
         };
-        /** BatchConvertResponse */
         BatchConvertResponse: {
-            /** Items */
             items: components["schemas"]["BatchConvertItem"][];
-            /**
-             * Truncated
-             * @default false
-             */
+            /** @default false */
             truncated: boolean;
         };
-        /** CacheInfo */
         CacheInfo: {
-            /** Hit */
             hit: boolean;
-            /** Ttl Seconds */
             ttl_seconds: number;
         };
-        /** ConvertResponse */
         ConvertResponse: {
+            cache: components["schemas"]["CacheInfo"];
+            opens?: null | number;
+            share?: null | components["schemas"]["ShareInfo"];
             source: components["schemas"]["SourceContent"];
-            /** Targets */
             targets: {
                 [key: string]: components["schemas"]["TargetResult"];
             };
-            cache: components["schemas"]["CacheInfo"];
-            share?: components["schemas"]["ShareInfo"] | null;
-            /** Opens */
-            opens?: number | null;
         };
-        /** ErrorBody */
         ErrorBody: {
-            /** Code */
             code: string;
-            /** Message */
             message: string;
         };
-        /** HTTPValidationError */
-        HTTPValidationError: {
-            /** Detail */
-            detail?: components["schemas"]["ValidationError"][];
+        ErrorResponse: {
+            error: components["schemas"]["ErrorBody"];
         };
-        /** HealthResponse */
         HealthResponse: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ok" | "degraded";
-            /** Redis */
-            redis: boolean;
-            /** Postgres */
             postgres: boolean;
+            redis: boolean;
+            /** @enum {string} */
+            status: "ok" | "degraded";
         };
-        /** PlaylistMeta */
         PlaylistMeta: {
-            /** Service */
-            service: string;
-            /** Id */
-            id: string;
-            /** Url */
-            url: string;
-            /** Title */
-            title: string;
-            /** Owner */
-            owner?: string | null;
-            /**
-             * Artwork
-             * @default
-             */
+            /** @default  */
             artwork: string;
-            /** Total Tracks */
-            total_tracks: number;
-            /** Limit */
+            id: string;
             limit: number;
-            /**
-             * Truncated
-             * @default false
-             */
+            owner?: null | string;
+            service: string;
+            title: string;
+            total_tracks: number;
+            /** @default false */
             truncated: boolean;
+            url: string;
         };
-        /** PlaylistResponse */
         PlaylistResponse: {
             playlist: components["schemas"]["PlaylistMeta"];
-            /** Tracks */
             tracks: components["schemas"]["PlaylistTrackResult"][];
         };
-        /** PlaylistTrackResult */
         PlaylistTrackResult: {
-            /** Index */
-            index: number;
-            /** Url */
-            url: string;
-            /** Title */
-            title: string;
-            /** Artists */
+            album?: null | string;
             artists: string[];
-            /** Album */
-            album?: string | null;
-            /** Duration Ms */
-            duration_ms?: number | null;
-            /**
-             * Artwork
-             * @default
-             */
+            /** @default  */
             artwork: string;
-            /**
-             * Status
-             * @enum {string}
-             */
+            duration_ms?: null | number;
+            error?: null | components["schemas"]["ErrorBody"];
+            index: number;
+            result?: null | components["schemas"]["ConvertResponse"];
+            /** @enum {string} */
             status: "ok" | "error";
-            result?: components["schemas"]["ConvertResponse"] | null;
-            error?: components["schemas"]["ErrorBody"] | null;
+            title: string;
+            url: string;
         };
-        /** SearchResponse */
         SearchResponse: {
-            /** Results */
             results: components["schemas"]["SearchResult"][];
         };
-        /** SearchResult */
         SearchResult: {
-            /** Service */
-            service: string;
-            /**
-             * Type
-             * @enum {string}
-             */
-            type: "track" | "album" | "artist";
-            /** Url */
-            url: string;
-            /** Title */
-            title: string;
-            /** Artists */
+            album?: null | string;
             artists: string[];
-            /** Album */
-            album?: string | null;
-            /**
-             * Artwork
-             * @default
-             */
+            /** @default  */
             artwork: string;
+            service: string;
+            title: string;
+            /** @enum {string} */
+            type: "track" | "album" | "artist";
+            url: string;
         };
-        /** ServiceInfo */
         ServiceInfo: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Capabilities */
             capabilities: ("track" | "album" | "artist")[];
+            id: string;
+            name: string;
         };
-        /** ServicesResponse */
         ServicesResponse: {
-            /** Services */
             services: components["schemas"]["ServiceInfo"][];
         };
-        /** ShareInfo */
         ShareInfo: {
-            /** Id */
             id: string;
-            /** Url */
             url: string;
         };
-        /** SourceContent */
         SourceContent: {
-            /** Service */
-            service: string;
-            /**
-             * Type
-             * @enum {string}
-             */
-            type: "track" | "album" | "artist";
-            /** Id */
-            id: string;
-            /** Url */
-            url: string;
-            /** Title */
-            title: string;
-            /** Artists */
+            album?: null | string;
+            album_url?: null | string;
             artists: string[];
-            /** Album */
-            album?: string | null;
-            /** Duration Ms */
-            duration_ms?: number | null;
-            /** Isrc */
-            isrc?: string | null;
-            /** Upc */
-            upc?: string | null;
-            /**
-             * Artwork
-             * @default
-             */
+            /** @default  */
             artwork: string;
-            /** Preview Url */
-            preview_url?: string | null;
-            /** Album Url */
-            album_url?: string | null;
+            duration_ms?: null | number;
+            id: string;
+            isrc?: null | string;
+            preview_url?: null | string;
+            service: string;
+            title: string;
+            /** @enum {string} */
+            type: "track" | "album" | "artist";
+            upc?: null | string;
+            url: string;
         };
-        /** TargetResult */
         TargetResult: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ok" | "ok_low" | "not_found" | "error";
-            /** Url */
-            url?: string | null;
-            /** Confidence */
-            confidence?: number | null;
-            /** Match */
-            match?: ("isrc" | "upc" | "metadata") | null;
-            /** Message */
-            message?: string | null;
-            /** Title */
-            title?: string | null;
-            /** Artists */
-            artists?: string[] | null;
-            /** Alternatives */
             alternatives?: components["schemas"]["TargetResult"][] | null;
-        };
-        /** ValidationError */
-        ValidationError: {
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
+            artists?: string[] | null;
+            confidence?: null | number;
+            /** @enum {null|string} */
+            match?: "isrc" | "upc" | "metadata" | null;
+            message?: null | string;
+            /** @enum {string} */
+            status: "ok" | "ok_low" | "not_found" | "error";
+            title?: null | string;
+            url?: null | string;
         };
     };
     responses: never;
@@ -466,56 +339,15 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    health_api_v1_health_get: {
+    open_share_api_v1_c__short_id__get: {
         parameters: {
             query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HealthResponse"];
-                };
-            };
-        };
-    };
-    list_services_api_v1_services_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServicesResponse"];
-                };
-            };
-        };
-    };
-    convert_stream_api_v1_convert_stream_get: {
-        parameters: {
-            query: {
-                /** @description Music-service URL */
-                url: string;
-            };
             header?: {
-                "X-API-Key"?: string | null;
+                "X-API-Key"?: null | string;
             };
-            path?: never;
+            path: {
+                short_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -525,7 +357,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ConvertResponse"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -533,7 +367,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -544,12 +378,12 @@ export interface operations {
                 /** @description Music-service URL */
                 url: string;
                 /** @description Comma-separated list of target service ids */
-                targets?: string | null;
+                targets?: null | string;
                 /** @description If true, produce a share short-id */
                 share?: boolean;
             };
             header?: {
-                "X-API-Key"?: string | null;
+                "X-API-Key"?: null | string;
             };
             path?: never;
             cookie?: never;
@@ -571,7 +405,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -580,7 +414,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                "X-API-Key"?: string | null;
+                "X-API-Key"?: null | string;
             };
             path?: never;
             cookie?: never;
@@ -606,22 +440,19 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
     };
-    playlist_stream_api_v1_playlist_stream_get: {
+    convert_stream_api_v1_convert_stream_get: {
         parameters: {
             query: {
-                /** @description Public playlist URL */
+                /** @description Music-service URL */
                 url: string;
-                limit?: number;
-                /** @description Comma-separated target service ids */
-                targets?: string | null;
             };
             header?: {
-                "X-API-Key"?: string | null;
+                "X-API-Key"?: null | string;
             };
             path?: never;
             cookie?: never;
@@ -641,23 +472,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
     };
-    playlist_api_v1_playlist_get: {
+    health_api_v1_health_get: {
         parameters: {
-            query: {
-                /** @description Public playlist URL */
-                url: string;
-                limit?: number;
-                /** @description Comma-separated target service ids */
-                targets?: string | null;
-            };
-            header?: {
-                "X-API-Key"?: string | null;
-            };
+            query?: never;
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -669,16 +492,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PlaylistResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["HealthResponse"];
                 };
             };
         };
@@ -689,18 +503,18 @@ export interface operations {
                 /** @description Content type to match */
                 type?: "track" | "album" | "artist";
                 /** @description Track, album, or artist name */
-                title?: string | null;
+                title?: null | string;
                 /** @description Artist name */
-                artist?: string | null;
+                artist?: null | string;
                 /** @description Optional album name hint for tracks */
-                album?: string | null;
+                album?: null | string;
                 /** @description Comma-separated list of target service ids */
-                targets?: string | null;
+                targets?: null | string;
                 /** @description If true, produce a share short-id */
                 share?: boolean;
             };
             header?: {
-                "X-API-Key"?: string | null;
+                "X-API-Key"?: null | string;
             };
             path?: never;
             cookie?: never;
@@ -722,74 +536,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    open_share_api_v1_c__short_id__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-API-Key"?: string | null;
-            };
-            path: {
-                short_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConvertResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    search_api_v1_search_get: {
-        parameters: {
-            query: {
-                /** @description Title, artist or album */
-                q: string;
-            };
-            header?: {
-                "X-API-Key"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SearchResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -824,7 +571,133 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    playlist_api_v1_playlist_get: {
+        parameters: {
+            query: {
+                /** @description Public playlist URL */
+                url: string;
+                limit?: number;
+                /** @description Comma-separated target service ids */
+                targets?: null | string;
+            };
+            header?: {
+                "X-API-Key"?: null | string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    playlist_stream_api_v1_playlist_stream_get: {
+        parameters: {
+            query: {
+                /** @description Public playlist URL */
+                url: string;
+                limit?: number;
+                /** @description Comma-separated target service ids */
+                targets?: null | string;
+            };
+            header?: {
+                "X-API-Key"?: null | string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    search_api_v1_search_get: {
+        parameters: {
+            query: {
+                /** @description Title, artist or album */
+                q: string;
+            };
+            header?: {
+                "X-API-Key"?: null | string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_services_api_v1_services_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServicesResponse"];
                 };
             };
         };
