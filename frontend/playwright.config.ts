@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 // to the backend. Locally that's typically Vite-dev (:5173) with its `/api`
 // proxy pointed at the backend (:8080); in CI it's the same Vite-dev pattern
 // after `backend/docker-compose.yml` brings up Postgres/Redis and we run
-// uvicorn on :8080.
+// the backend binary on :8080.
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: false,
