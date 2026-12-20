@@ -26,8 +26,7 @@ spec:
         - name: migrate
           image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
-          command: ["alembic", "upgrade", "head"]
-          workingDir: /app
+          args: ["migrate"]
           env:
             - name: LINKHOP_DATABASE_URL
               {{- if .Values.secrets.existingSecret }}
