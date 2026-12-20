@@ -107,13 +107,17 @@ func (p *Pipeline) Convert(ctx context.Context, parsed adapters.ParsedURL) (Resu
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
+	return Assemble(source, ids, found), nil
+}
+
+func Assemble(source models.ResolvedContent, ids []string, found map[string]Outcome) Result {
 	targets := make([]Named, len(ids))
 	outcomes := make([]Outcome, len(ids))
 	for i, id := range ids {
 		targets[i] = Named{ID: id, Outcome: found[id]}
 		outcomes[i] = found[id]
 	}
-	return Result{Source: source, Targets: targets, PreviewURL: PreviewURL(source, outcomes)}, nil
+	return Result{Source: source, Targets: targets, PreviewURL: PreviewURL(source, outcomes)}
 }
 
 func PreviewURL(source models.ResolvedContent, targets []Outcome) *string {
@@ -169,7 +173,7 @@ type candidate struct {
 func (p *Pipeline) searchOneInner(ctx context.Context, id string, source models.ResolvedContent, contentType models.ContentType) Outcome {
 	adapter, _ := p.reg.Get(id)
 	start := time.Now()
-	hits, err := safeSearch(ctx, adapter, source, contentType)
+	hits, err := SafeSearch(ctx, adapter, source, contentType)
 	p.observeAdapter(id, "search", start, err == nil)
 	if err != nil {
 		if ae, ok := errors.AsType[*adapters.AdapterError](err); ok {
@@ -281,7 +285,8 @@ func (p *Pipeline) observeAdapter(id, operation string, start time.Time, ok bool
 	}
 }
 
-func safeSearch(ctx context.Context, adapter adapters.ServiceAdapter, source models.ResolvedContent, contentType models.ContentType) (hits []models.SearchHit, err error) {
+// SafeSearch turns a panic in the adapter into an error; callers run it from goroutines where a panic would end the process.
+func SafeSearch(ctx context.Context, adapter adapters.ServiceAdapter, source models.ResolvedContent, contentType models.ContentType) (hits []models.SearchHit, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			hits, err = nil, &panicError{value: r}

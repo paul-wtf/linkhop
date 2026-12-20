@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paul-wtf/linkhop/backend-go/internal/adapters"
 	"github.com/paul-wtf/linkhop/backend-go/internal/apperr"
 	"github.com/paul-wtf/linkhop/backend-go/internal/models"
 	"github.com/paul-wtf/linkhop/backend-go/internal/urlparser"
@@ -204,6 +206,40 @@ func TestRecoverPanics(t *testing.T) {
 		}()
 		env.get("/abort")
 	}()
+}
+
+func TestHeadOnGetRoutesIs405(t *testing.T) {
+	var list []adapters.ServiceAdapter
+	for _, id := range []string{"tidal", "spotify"} {
+		a := newFakeAdapter(id)
+		a.resolve = func(context.Context, adapters.ParsedURL) (*models.ResolvedContent, error) {
+			t.Errorf("%s resolve called for HEAD", id)
+			return nil, nil
+		}
+		list = append(list, a)
+	}
+	env := newTestServer(t, func(d *Deps) { d.Adapters = adapters.NewRegistry(list...) })
+
+	for _, target := range []string{"/api/v1/convert?url=https%3A%2F%2Ftidal.com%2Ftrack%2F1", "/api/v1/health"} {
+		rec := env.do(httptest.NewRequest(http.MethodHead, target, nil))
+		if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET" {
+			t.Errorf("HEAD %s: status = %d, Allow = %q", target, rec.Code, rec.Header().Get("Allow"))
+		}
+		if got := strings.TrimSpace(rec.Body.String()); got != `{"error":{"code":"method_not_allowed","message":"Method Not Allowed"}}` {
+			t.Errorf("HEAD %s: body = %s", target, got)
+		}
+		if rec.Header().Get("X-RateLimit-Limit") != "" {
+			t.Errorf("HEAD %s went through the rate limiter", target)
+		}
+	}
+	for _, k := range env.mr.Keys() {
+		if strings.HasPrefix(k, "rl:") {
+			t.Errorf("rate-limit key %s written for HEAD", k)
+		}
+	}
+	if rec := env.get("/api/v1/health"); rec.Code != http.StatusOK {
+		t.Errorf("GET /api/v1/health = %d", rec.Code)
+	}
 }
 
 func TestValidationError422(t *testing.T) {

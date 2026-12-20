@@ -1,10 +1,8 @@
 package server
 
 import (
-	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -26,7 +24,7 @@ var identifierLookupOrder = []string{"deezer", "spotify", "tidal", "qobuz", "app
 
 type cachedConversion struct {
 	Source  *models.SourceContent `json:"source"`
-	Targets models.TargetMap      `json:"targets"`
+	Targets *models.TargetMap     `json:"targets"`
 }
 
 type sourceEvent struct {
@@ -181,7 +179,7 @@ func (s *Server) resolveIdentifier(ctx context.Context, kind models.MatchType, v
 		if !adapter.Capabilities().Supports(contentType) {
 			continue
 		}
-		hits, err := searchRecovering(ctx, adapter, probe, contentType)
+		hits, err := pipeline.SafeSearch(ctx, adapter, probe, contentType)
 		if err != nil {
 			if ctx.Err() != nil {
 				return "", ctx.Err()
@@ -215,16 +213,6 @@ func (s *Server) identifierOrder() []string {
 	return ordered
 }
 
-// searchRecovering turns a panic into an error because Python skipped an adapter on any exception, and batch calls convert from its own goroutines.
-func searchRecovering(ctx context.Context, a adapters.ServiceAdapter, probe models.ResolvedContent, t models.ContentType) (hits []models.SearchHit, err error) {
-	defer func() {
-		if v := recover(); v != nil {
-			hits, err = nil, fmt.Errorf("%s search panicked: %v", a.ServiceID(), v)
-		}
-	}()
-	return a.Search(ctx, probe, t)
-}
-
 func (s *Server) convertKey(parsed adapters.ParsedURL) string {
 	return cache.ConvertKey(s.Adapters.IDs(), parsed.Service, string(parsed.Type), parsed.ID)
 }
@@ -238,7 +226,7 @@ func (s *Server) cachedConversion(ctx context.Context, key string) (*models.Conv
 	if _, err := s.Cache.Get(ctx, key, &entry); err != nil {
 		return nil, err
 	}
-	if entry == nil || entry.Source == nil {
+	if entry == nil || entry.Source == nil || entry.Targets == nil {
 		return nil, nil
 	}
 	ttl, err := s.Cache.TTL(ctx, key)
@@ -247,13 +235,13 @@ func (s *Server) cachedConversion(ctx context.Context, key string) (*models.Conv
 	}
 	return &models.ConvertResponse{
 		Source:  *entry.Source,
-		Targets: entry.Targets,
+		Targets: *entry.Targets,
 		Cache:   models.CacheInfo{Hit: true, TTLSeconds: max(0, ttl)},
 	}, nil
 }
 
 func (s *Server) storeConversion(ctx context.Context, key string, resp *models.ConvertResponse) error {
-	return s.Cache.Set(ctx, key, cachedConversion{Source: &resp.Source, Targets: resp.Targets}, 0)
+	return s.Cache.Set(ctx, key, cachedConversion{Source: &resp.Source, Targets: &resp.Targets}, 0)
 }
 
 func sourceModel(c models.ResolvedContent, previewURL *string) models.SourceContent {
@@ -313,33 +301,27 @@ func (s *Server) convertStream(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	send := func(event string, data any) error {
-		if err := sse.send(event, data); err != nil {
-			return cmp.Or(ctx.Err(), err)
-		}
-		return nil
-	}
 
 	if cached != nil {
-		if err := send("source", sourceEvent{Source: cached.Source, Pending: cached.Targets.Keys()}); err != nil {
+		if err := sse.send("source", sourceEvent{Source: cached.Source, Pending: cached.Targets.Keys()}); err != nil {
 			return err
 		}
 		for id, result := range cached.Targets.All() {
-			if err := send("target", targetEvent{Service: id, Result: result}); err != nil {
+			if err := sse.send("target", targetEvent{Service: id, Result: result}); err != nil {
 				return err
 			}
 		}
-		return send("done", cached)
+		return sse.send("done", cached)
 	}
 
 	pending := p.TargetIDs(parsed)
-	if err := send("source", sourceEvent{Source: sourceModel(source, source.PreviewURL), Pending: pending}); err != nil {
+	if err := sse.send("source", sourceEvent{Source: sourceModel(source, source.PreviewURL), Pending: pending}); err != nil {
 		return err
 	}
 	found := make(map[string]pipeline.Outcome, len(pending))
 	for named := range p.SearchTargets(ctx, source, parsed) {
 		found[named.ID] = named.Outcome
-		if err := send("target", targetEvent{Service: named.ID, Result: named.Outcome.ToModel()}); err != nil {
+		if err := sse.send("target", targetEvent{Service: named.ID, Result: named.Outcome.ToModel()}); err != nil {
 			return err
 		}
 	}
@@ -347,21 +329,16 @@ func (s *Server) convertStream(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	ordered := make([]pipeline.Named, len(pending))
-	outcomes := make([]pipeline.Outcome, len(pending))
-	for i, id := range pending {
-		ordered[i] = pipeline.Named{ID: id, Outcome: found[id]}
-		outcomes[i] = found[id]
-	}
+	result := pipeline.Assemble(source, pending, found)
 	resp := &models.ConvertResponse{
-		Source:  sourceModel(source, pipeline.PreviewURL(source, outcomes)),
-		Targets: targetModels(ordered),
+		Source:  sourceModel(result.Source, result.PreviewURL),
+		Targets: targetModels(result.Targets),
 		Cache:   s.freshCacheInfo(),
 	}
 	if err := s.storeConversion(ctx, key, resp); err != nil {
 		return err
 	}
-	return send("done", resp)
+	return sse.send("done", resp)
 }
 
 func (s *Server) openShare(w http.ResponseWriter, r *http.Request) error {

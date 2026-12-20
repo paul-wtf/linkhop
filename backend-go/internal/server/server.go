@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/adapters"
@@ -117,8 +118,19 @@ func (s *Server) handle(pattern string, h handler, opts ...routeOpt) {
 	for _, opt := range opts {
 		opt(&rt)
 	}
+	method, _, _ := strings.Cut(pattern, " ")
 	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		rec := &responseRecorder{ResponseWriter: w}
+		// ServeMux lets a GET pattern answer HEAD too; FastAPI routes did not.
+		if method == http.MethodGet && r.Method == http.MethodHead {
+			s.writeError(rec, r, &apperr.Error{
+				Code:    "method_not_allowed",
+				Status:  http.StatusMethodNotAllowed,
+				Message: "Method Not Allowed",
+				Headers: map[string]string{"Allow": method},
+			})
+			return
+		}
 		if rt.rateLimited {
 			if err := s.enforceRateLimit(rec, r); err != nil {
 				s.writeError(rec, r, err)
@@ -138,7 +150,7 @@ func (s *Server) writeError(rec *responseRecorder, r *http.Request, err error) {
 	case status == http.StatusInternalServerError:
 		body.Message = "internal server error"
 		level, msg := slog.LevelError, "request failed"
-		if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
+		if errors.Is(err, errClientGone) || errors.Is(err, context.Canceled) && r.Context().Err() != nil {
 			level, msg = slog.LevelInfo, "request aborted"
 		}
 		s.Logger.Log(r.Context(), level, msg, "method", r.Method, "path", r.URL.Path, "error", err)

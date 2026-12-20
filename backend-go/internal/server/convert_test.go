@@ -181,8 +181,14 @@ func TestConvertCacheTTLIsNeverNegative(t *testing.T) {
 	}
 }
 
-func TestConvertTreatsACachedValueWithoutSourceAsMiss(t *testing.T) {
-	for _, stored := range []string{"null", "{}", `{"targets": {}}`} {
+const cachedNightcallSource = `{"service": "tidal", "type": "track", "id": "1", "url": "https://tidal.com/track/1", "title": "Cached", "artists": []}`
+
+func TestConvertTreatsACachedValueWithoutSourceOrTargetsAsMiss(t *testing.T) {
+	for _, stored := range []string{
+		"null", "{}", `{"targets": {}}`,
+		`{"source": ` + cachedNightcallSource + `}`,
+		`{"source": ` + cachedNightcallSource + `, "targets": null}`,
+	} {
 		env := newConvertServer(t)
 		if err := env.mr.Set("cache:deezer+spotify+tidal:tidal:track:1", stored); err != nil {
 			t.Fatal(err)
@@ -191,6 +197,17 @@ func TestConvertTreatsACachedValueWithoutSourceAsMiss(t *testing.T) {
 		if resp.Cache.Hit || resp.Source.Title != "Nightcall" {
 			t.Errorf("%s: cache = %+v, source = %q, want a fresh conversion", stored, resp.Cache, resp.Source.Title)
 		}
+	}
+}
+
+func TestConvertServesACachedEntryWithNoTargets(t *testing.T) {
+	env := newConvertServer(t)
+	if err := env.mr.Set("cache:deezer+spotify+tidal:tidal:track:1", `{"source": `+cachedNightcallSource+`, "targets": {}}`); err != nil {
+		t.Fatal(err)
+	}
+	resp := mustOK(t, env.get(convertPath("url", nightcallURL)))
+	if !resp.Cache.Hit || resp.Source.Title != "Cached" || resp.Targets.Len() != 0 {
+		t.Errorf("cache = %+v, source = %q, targets = %v, want the cached entry", resp.Cache, resp.Source.Title, resp.Targets.Keys())
 	}
 }
 
@@ -845,6 +862,41 @@ func TestConvertStreamStopsWhenClientLeaves(t *testing.T) {
 	}
 	if logs := env.logs.String(); strings.Contains(logs, `"level":"ERROR"`) {
 		t.Errorf("client leaving logged as an error:\n%s", logs)
+	}
+}
+
+type brokenPipeWriter struct {
+	http.ResponseWriter
+	writes, limit int
+}
+
+func (b *brokenPipeWriter) Write(p []byte) (int, error) {
+	if b.writes >= b.limit {
+		return 0, errors.New("write: broken pipe")
+	}
+	b.writes++
+	return b.ResponseWriter.Write(p)
+}
+
+func (b *brokenPipeWriter) Unwrap() http.ResponseWriter { return b.ResponseWriter }
+
+func TestStreamTreatsAFailedWriteAsTheClientLeaving(t *testing.T) {
+	env := newConvertServer(t)
+	rec := httptest.NewRecorder()
+	env.srv.ServeHTTP(&brokenPipeWriter{ResponseWriter: rec, limit: 1}, httptest.NewRequest(http.MethodGet, streamPath(nightcallURL), nil))
+
+	if events := parseEvents(t, rec.Body.String()); len(events) != 1 || events[0].name != "source" {
+		t.Errorf("events = %v, want only source", eventNames(events))
+	}
+	logs := env.logs.String()
+	if strings.Contains(logs, `"level":"ERROR"`) {
+		t.Errorf("client leaving logged as an error:\n%s", logs)
+	}
+	if !strings.Contains(logs, `"msg":"request aborted"`) || !strings.Contains(logs, "broken pipe") {
+		t.Errorf("no request aborted line with the write error:\n%s", logs)
+	}
+	if keys := cacheKeys(env); len(keys) != 0 {
+		t.Errorf("cached %v after the client left", keys)
 	}
 }
 
