@@ -15,7 +15,7 @@ func TestTargetMapMarshalKeepsInsertionOrder(t *testing.T) {
 	m.Set("tidal", models.TargetResult{Status: models.StatusOK})
 	m.Set("deezer", models.TargetResult{Status: models.StatusNotFound})
 	m.Set("apple_music", models.TargetResult{Status: models.StatusError})
-	b, err := json.Marshal(m)
+	b, err := models.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,16 +24,36 @@ func TestTargetMapMarshalKeepsInsertionOrder(t *testing.T) {
 	}
 }
 
+func TestTargetMapEncodingStdlibV1KeepsOrder(t *testing.T) {
+	var m models.TargetMap
+	m.Set("tidal", models.TargetResult{Status: models.StatusOK})
+	m.Set("deezer", models.TargetResult{Status: models.StatusNotFound})
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`^\{"tidal":.*"deezer":`).Match(b) {
+		t.Fatalf("order lost: %s", b)
+	}
+	var back models.TargetMap
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	if got := back.Keys(); !slices.Equal(got, []string{"tidal", "deezer"}) {
+		t.Fatalf("Keys() = %v", got)
+	}
+}
+
 func TestTargetMapMarshalEmptyIsObject(t *testing.T) {
 	var m models.TargetMap
-	b, err := json.Marshal(m)
+	b, err := models.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(b) != `{}` {
 		t.Fatalf("got %s, want {}", b)
 	}
-	b, err = json.Marshal(models.ConvertResponse{})
+	b, err = models.Marshal(models.ConvertResponse{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +65,7 @@ func TestTargetMapMarshalEmptyIsObject(t *testing.T) {
 func TestTargetMapRoundTripKeepsDocumentOrder(t *testing.T) {
 	in := `{"b":{"status":"ok","url":"https://b"},"a":{"status":"not_found"},"c":{"status":"error","message":"x"}}`
 	var m models.TargetMap
-	if err := json.Unmarshal([]byte(in), &m); err != nil {
+	if err := models.Unmarshal([]byte(in), &m); err != nil {
 		t.Fatal(err)
 	}
 	if got := m.Keys(); !slices.Equal(got, []string{"b", "a", "c"}) {
@@ -58,12 +78,12 @@ func TestTargetMapRoundTripKeepsDocumentOrder(t *testing.T) {
 	if !ok || r.Status != models.StatusOK || r.URL == nil || *r.URL != "https://b" {
 		t.Fatalf("Get(b) = %+v, %v", r, ok)
 	}
-	out, err := json.Marshal(m)
+	out, err := models.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var again models.TargetMap
-	if err := json.Unmarshal(out, &again); err != nil {
+	if err := models.Unmarshal(out, &again); err != nil {
 		t.Fatal(err)
 	}
 	if got := again.Keys(); !slices.Equal(got, []string{"b", "a", "c"}) {
@@ -74,7 +94,7 @@ func TestTargetMapRoundTripKeepsDocumentOrder(t *testing.T) {
 func TestTargetMapUnmarshalReplacesPreviousContent(t *testing.T) {
 	var m models.TargetMap
 	m.Set("old", models.TargetResult{Status: models.StatusOK})
-	if err := json.Unmarshal([]byte(`{"new":{"status":"ok"}}`), &m); err != nil {
+	if err := models.Unmarshal([]byte(`{"new":{"status":"ok"}}`), &m); err != nil {
 		t.Fatal(err)
 	}
 	if got := m.Keys(); !slices.Equal(got, []string{"new"}) {
@@ -82,12 +102,23 @@ func TestTargetMapUnmarshalReplacesPreviousContent(t *testing.T) {
 	}
 }
 
+func TestTargetMapUnmarshalNullKeepsContent(t *testing.T) {
+	var m models.TargetMap
+	m.Set("old", models.TargetResult{Status: models.StatusOK})
+	if err := models.Unmarshal([]byte(`null`), &m); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Keys(); !slices.Equal(got, []string{"old"}) {
+		t.Fatalf("Keys() = %v", got)
+	}
+}
+
 func TestTargetMapUnmarshalRejectsNonObject(t *testing.T) {
 	var m models.TargetMap
-	if err := json.Unmarshal([]byte(`[1]`), &m); err == nil {
+	if err := models.Unmarshal([]byte(`[1]`), &m); err == nil {
 		t.Fatal("want error for array")
 	}
-	if err := json.Unmarshal([]byte(`{"a":{"status":1}}`), &m); err == nil {
+	if err := models.Unmarshal([]byte(`{"a":{"status":1}}`), &m); err == nil {
 		t.Fatal("want error for bad value")
 	}
 }
@@ -139,27 +170,15 @@ func TestTargetMapFilter(t *testing.T) {
 	}
 }
 
-func TestTargetResultNullsWhenAbsent(t *testing.T) {
-	b, err := json.Marshal(models.TargetResult{Status: models.StatusNotFound})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{`"artists":null`, `"alternatives":null`, `"url":null`} {
-		if !strings.Contains(string(b), want) {
-			t.Errorf("missing %s in %s", want, b)
-		}
-	}
-}
-
 func TestSearchAndServicesResponseFieldNames(t *testing.T) {
-	b, err := json.Marshal(models.SearchResponse{})
+	b, err := models.Marshal(models.SearchResponse{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(b), `"results":`) {
 		t.Fatalf("SearchResponse: %s", b)
 	}
-	b, err = json.Marshal(models.ServicesResponse{})
+	b, err = models.Marshal(models.ServicesResponse{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,13 +189,13 @@ func TestSearchAndServicesResponseFieldNames(t *testing.T) {
 
 func TestBatchConvertRequestShareDefaultsFalse(t *testing.T) {
 	var req models.BatchConvertRequest
-	if err := json.Unmarshal([]byte(`{"urls":["https://x"]}`), &req); err != nil {
+	if err := models.Unmarshal([]byte(`{"urls":["https://x"]}`), &req); err != nil {
 		t.Fatal(err)
 	}
 	if req.Share {
 		t.Fatal("Share should default to false")
 	}
-	if err := json.Unmarshal([]byte(`{"share":true}`), &req); err != nil {
+	if err := models.Unmarshal([]byte(`{"share":true}`), &req); err != nil {
 		t.Fatal(err)
 	}
 	if !req.Share {

@@ -1,9 +1,9 @@
 package models
 
 import (
-	"bytes"
-	"encoding/json"
-	"errors"
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
+	"fmt"
 	"iter"
 )
 
@@ -55,60 +55,57 @@ func (m TargetMap) Filter(keep func(string) bool) TargetMap {
 	return out
 }
 
-func (m TargetMap) MarshalJSON() ([]byte, error) {
-	var buf bytes.Buffer
-	buf.WriteByte('{')
-	for i, k := range m.keys {
-		if i > 0 {
-			buf.WriteByte(',')
-		}
-		key, err := json.Marshal(k)
-		if err != nil {
-			return nil, err
-		}
-		val, err := json.Marshal(m.values[k])
-		if err != nil {
-			return nil, err
-		}
-		buf.Write(key)
-		buf.WriteByte(':')
-		buf.Write(val)
-	}
-	buf.WriteByte('}')
-	return buf.Bytes(), nil
-}
-
-func (m *TargetMap) UnmarshalJSON(data []byte) error {
-	if string(bytes.TrimSpace(data)) == "null" {
-		return nil
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	tok, err := dec.Token()
-	if err != nil {
+func (m TargetMap) MarshalJSONTo(enc *jsontext.Encoder) error {
+	if err := enc.WriteToken(jsontext.BeginObject); err != nil {
 		return err
 	}
-	if d, ok := tok.(json.Delim); !ok || d != '{' {
-		return errors.New("models: targets must be a JSON object")
+	for k, r := range m.All() {
+		if err := enc.WriteToken(jsontext.String(k)); err != nil {
+			return err
+		}
+		if err := json.MarshalEncode(enc, r); err != nil {
+			return err
+		}
+	}
+	return enc.WriteToken(jsontext.EndObject)
+}
+
+func (m *TargetMap) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	switch kind := dec.PeekKind(); kind {
+	case 'n':
+		_, err := dec.ReadToken()
+		return err
+	case '{':
+	default:
+		return fmt.Errorf("models: targets must be a JSON object, got %v", kind)
+	}
+	if _, err := dec.ReadToken(); err != nil {
+		return err
 	}
 	var out TargetMap
-	for dec.More() {
-		keyTok, err := dec.Token()
+	for dec.PeekKind() != '}' {
+		keyTok, err := dec.ReadToken()
 		if err != nil {
 			return err
 		}
-		key, ok := keyTok.(string)
-		if !ok {
-			return errors.New("models: targets key is not a string")
-		}
+		key := keyTok.String()
 		var r TargetResult
-		if err := dec.Decode(&r); err != nil {
+		if err := json.UnmarshalDecode(dec, &r); err != nil {
 			return err
 		}
 		out.Set(key, r)
 	}
-	if _, err := dec.Token(); err != nil {
+	if _, err := dec.ReadToken(); err != nil {
 		return err
 	}
 	*m = out
 	return nil
+}
+
+func (m TargetMap) MarshalJSON() ([]byte, error) {
+	return json.Marshal(m)
+}
+
+func (m *TargetMap) UnmarshalJSON(data []byte) error {
+	return json.Unmarshal(data, m)
 }

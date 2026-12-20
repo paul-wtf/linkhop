@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -14,9 +15,10 @@ func NewRegistry(list ...ServiceAdapter) *Registry {
 	r := &Registry{byID: make(map[string]ServiceAdapter, len(list))}
 	for _, a := range list {
 		id := a.ServiceID()
-		if _, ok := r.byID[id]; !ok {
-			r.order = append(r.order, id)
+		if _, ok := r.byID[id]; ok {
+			panic(fmt.Sprintf("adapters: duplicate adapter id %q", id))
 		}
+		r.order = append(r.order, id)
 		r.byID[id] = a
 	}
 	return r

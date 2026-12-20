@@ -1,5 +1,10 @@
 package models
 
+import (
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
+)
+
 type Status string
 
 const (
@@ -48,6 +53,12 @@ type TargetResult struct {
 	Title        *string        `json:"title"`
 	Artists      []string       `json:"artists"`
 	Alternatives []TargetResult `json:"alternatives"`
+}
+
+// MarshalJSONTo keeps nil artists and alternatives as null, because Python declares them Optional; every other nil slice encodes as [].
+func (r TargetResult) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain TargetResult
+	return json.MarshalEncode(enc, plain(r), json.FormatNilSliceAsNull(true))
 }
 
 type ShareInfo struct {

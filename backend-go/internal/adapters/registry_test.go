@@ -3,6 +3,7 @@ package adapters_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/paul-wtf/linkhop/backend-go/internal/adapters"
@@ -51,6 +52,19 @@ func TestRegistryIDsReturnsCopy(t *testing.T) {
 	if got := r.IDs(); got[0] != "spotify" {
 		t.Fatalf("IDs() exposes internal slice: %v", got)
 	}
+}
+
+func TestNewRegistryPanicsOnDuplicateID(t *testing.T) {
+	defer func() {
+		v := recover()
+		if v == nil {
+			t.Fatal("no panic")
+		}
+		if msg, ok := v.(string); !ok || !strings.Contains(msg, `"deezer"`) {
+			t.Fatalf("panic value = %v, want a message naming deezer", v)
+		}
+	}()
+	adapters.NewRegistry(stubAdapter{"deezer"}, stubAdapter{"tidal"}, stubAdapter{"deezer"})
 }
 
 func TestRegistryEmpty(t *testing.T) {
