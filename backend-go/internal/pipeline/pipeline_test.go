@@ -881,6 +881,30 @@ func TestMetricsLabelMetadataMatchesAndFailedResolves(t *testing.T) {
 	}
 }
 
+func TestSourceResolvePanicIsAnError(t *testing.T) {
+	m := metrics.New()
+	tidal := &fakeAdapter{
+		id: "tidal",
+		resolve: func(context.Context, adapters.ParsedURL) (*models.ResolvedContent, error) {
+			panic("kaboom")
+		},
+	}
+	p := pipeline.New(adapters.NewRegistry(tidal), m)
+
+	_, err := p.ResolveSource(t.Context(), trackURL())
+
+	if err == nil || err.Error() != "resolve tidal: unexpected: kaboom" {
+		t.Fatalf("err = %v", err)
+	}
+	if _, ok := errors.AsType[*apperr.NotFoundError](err); ok {
+		t.Fatal("a panic must not look like a missing source")
+	}
+	want := `linkhop_adapter_requests_total{adapter="tidal",operation="resolve",status="error"} 1`
+	if got := metricLines(m); !strings.Contains(got, want) {
+		t.Fatalf("missing %q in\n%s", want, got)
+	}
+}
+
 func TestMetricsRecordAFailedSourceResolve(t *testing.T) {
 	m := metrics.New()
 	tidal := &fakeAdapter{

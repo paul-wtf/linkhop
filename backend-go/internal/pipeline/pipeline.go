@@ -56,8 +56,11 @@ func (p *Pipeline) ResolveSource(ctx context.Context, parsed adapters.ParsedURL)
 		return models.ResolvedContent{}, apperr.SourceNotFound("no adapter for source service: %s", parsed.Service)
 	}
 	start := time.Now()
-	source, err := adapter.Resolve(ctx, parsed)
+	source, err := safeResolve(ctx, adapter, parsed)
 	p.observeAdapter(parsed.Service, "resolve", start, err == nil)
+	if pe, ok := errors.AsType[*panicError](err); ok {
+		return models.ResolvedContent{}, fmt.Errorf("resolve %s: unexpected: %w", parsed.Service, pe)
+	}
 	if err != nil {
 		return models.ResolvedContent{}, err
 	}
@@ -281,16 +284,22 @@ func (p *Pipeline) observeAdapter(id, operation string, start time.Time, ok bool
 func safeSearch(ctx context.Context, adapter adapters.ServiceAdapter, source models.ResolvedContent, contentType models.ContentType) (hits []models.SearchHit, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			hits, err = nil, fmt.Errorf("%v", r)
+			hits, err = nil, &panicError{value: r}
 		}
 	}()
 	return adapter.Search(ctx, source, contentType)
 }
 
+type panicError struct{ value any }
+
+func (e *panicError) Error() string {
+	return fmt.Sprint(e.value)
+}
+
 func safeResolve(ctx context.Context, adapter adapters.ServiceAdapter, parsed adapters.ParsedURL) (res *models.ResolvedContent, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			res, err = nil, fmt.Errorf("%v", r)
+			res, err = nil, &panicError{value: r}
 		}
 	}()
 	return adapter.Resolve(ctx, parsed)
