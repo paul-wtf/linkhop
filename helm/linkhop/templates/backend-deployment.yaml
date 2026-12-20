@@ -65,6 +65,12 @@ spec:
             {{- end }}
             - name: LINKHOP_FORWARDED_ALLOW_IPS
               value: {{ .Values.backend.forwardedAllowIps | quote }}
+            # Four parallel API-key hashes take 256 MiB; the GC has to know the limit.
+            - name: GOMEMLIMIT
+              valueFrom:
+                resourceFieldRef:
+                  containerName: backend
+                  resource: limits.memory
           livenessProbe:
             httpGet:
               path: /api/v1/health
