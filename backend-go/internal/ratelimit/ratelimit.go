@@ -40,7 +40,7 @@ func (l *Limiter) Check(ctx context.Context, identifier string, authenticated bo
 	unix := l.now().Unix()
 	key := "rl:" + identifier + ":" + strconv.FormatInt(unix/60, 10)
 
-	pipe := l.rdb.Pipeline()
+	pipe := l.rdb.TxPipeline()
 	incr := pipe.Incr(ctx, key)
 	// 60 s window plus 30 s grace.
 	pipe.Expire(ctx, key, windowKeyTTL)

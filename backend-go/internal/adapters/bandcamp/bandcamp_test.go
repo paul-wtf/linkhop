@@ -327,6 +327,31 @@ func TestResolveServerErrorLogsBody(t *testing.T) {
 	}
 }
 
+func TestResolveCapsThePageSize(t *testing.T) {
+	body := page(trackLD)
+	atLimit := body + strings.Repeat(" ", maxPageBytes-len(body))
+	a, _ := newFakeBandcamp(t, nil, map[string]http.HandlerFunc{
+		"GET kavinsky.bandcamp.com/track/nightcall": respond(atLimit),
+		"GET kavinsky.bandcamp.com/track/oversized": respond(atLimit + " "),
+	})
+
+	if got, err := a.Resolve(context.Background(), parsedURL(models.ContentTypeTrack, "kavinsky/track/nightcall")); err != nil || got == nil {
+		t.Errorf("page at the limit: Resolve() = %v, %v", got, err)
+	}
+
+	got, err := a.Resolve(context.Background(), parsedURL(models.ContentTypeTrack, "kavinsky/track/oversized"))
+	if got != nil {
+		t.Errorf("got %v, want nil", got)
+	}
+	var ae *adapters.AdapterError
+	if !errors.As(err, &ae) {
+		t.Fatalf("err = %v, want *AdapterError", err)
+	}
+	if want := "GET https://kavinsky.bandcamp.com/track/oversized: page larger than 4194304 bytes"; ae.Message != want {
+		t.Errorf("message = %q, want %q", ae.Message, want)
+	}
+}
+
 func TestResolveTransportError(t *testing.T) {
 	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return nil, errors.New("connection refused")

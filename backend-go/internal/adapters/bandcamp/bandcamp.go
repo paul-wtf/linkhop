@@ -22,6 +22,7 @@ import (
 const (
 	searchEndpoint = "https://bandcamp.com/api/fuzzysearch/2/app_autocomplete"
 	searchLimit    = 3
+	maxPageBytes   = 4 << 20
 )
 
 var (
@@ -180,9 +181,12 @@ func (a *Adapter) fetchPage(ctx context.Context, pageURL string) (string, bool, 
 		return "", false, &adapters.AdapterError{Service: a.ServiceID(), Message: fmt.Sprintf("GET %s: %d", pageURL, resp.StatusCode)}
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPageBytes+1))
 	if err != nil {
 		return "", false, &adapters.AdapterError{Service: a.ServiceID(), Message: fmt.Sprintf("GET %s: %v", pageURL, err)}
+	}
+	if len(body) > maxPageBytes {
+		return "", false, &adapters.AdapterError{Service: a.ServiceID(), Message: fmt.Sprintf("GET %s: page larger than %d bytes", pageURL, maxPageBytes)}
 	}
 	return string(body), true, nil
 }
@@ -218,7 +222,10 @@ func (a *Adapter) Search(ctx context.Context, meta models.ResolvedContent, targe
 			itemURL = itemURL[i:]
 		}
 		u, err := url.Parse(itemURL)
-		if err != nil || !strings.HasSuffix(strings.ToLower(u.Hostname()), ".bandcamp.com") {
+		if err != nil {
+			continue
+		}
+		if host, ok := urlparser.ASCIIHostname(u); !ok || !strings.HasSuffix(host, ".bandcamp.com") {
 			continue
 		}
 		parsed, err := urlparser.Parse(itemURL)

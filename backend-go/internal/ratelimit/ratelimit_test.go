@@ -3,6 +3,7 @@ package ratelimit
 import (
 	"context"
 	"os"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -29,6 +30,42 @@ func newTestLimiter(t *testing.T, anonymous, withKey int, at time.Time) (*Limite
 	clock := at
 	l.now = func() time.Time { return clock }
 	return l, mr, &clock
+}
+
+type pipelineRecorder struct {
+	names [][]string
+}
+
+func (*pipelineRecorder) DialHook(next redis.DialHook) redis.DialHook { return next }
+
+func (*pipelineRecorder) ProcessHook(next redis.ProcessHook) redis.ProcessHook { return next }
+
+func (p *pipelineRecorder) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return func(ctx context.Context, cmds []redis.Cmder) error {
+		var names []string
+		for _, c := range cmds {
+			names = append(names, c.Name())
+		}
+		p.names = append(p.names, names)
+		return next(ctx, cmds)
+	}
+}
+
+func TestCheckCountsInATransaction(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -1})
+	t.Cleanup(func() { rdb.Close() })
+	rec := &pipelineRecorder{}
+	rdb.AddHook(rec)
+
+	if _, err := New(rdb, 20, 100).Check(context.Background(), "1.2.3.4", false, nil); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"multi", "incr", "expire", "exec"}
+	i := slices.IndexFunc(rec.names, func(names []string) bool { return slices.Contains(names, "incr") })
+	if i < 0 || !slices.Equal(rec.names[i], want) {
+		t.Errorf("pipelines = %v, want one of %v", rec.names, want)
+	}
 }
 
 func TestLimiterWindow(t *testing.T) {

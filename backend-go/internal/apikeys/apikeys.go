@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -26,13 +27,7 @@ var (
 	hashSlots = make(chan struct{}, maxConcurrentHashes)
 
 	// Hashed with hashKey's parameters, so a prefix miss takes as long as a hit.
-	dummyHash = func() string {
-		h, err := hashKey("dummy")
-		if err != nil {
-			panic(err)
-		}
-		return h
-	}()
+	dummyHash = sync.OnceValues(func() (string, error) { return hashKey("dummy") })
 )
 
 type Store interface {
@@ -86,7 +81,11 @@ func (s *Service) Verify(ctx context.Context, presented string) (*db.APIKey, err
 	prefix := string([]rune(presented)[:KeyPrefixLen])
 	row, err := s.store.GetActiveAPIKeyByPrefix(ctx, prefix)
 	if errors.Is(err, pgx.ErrNoRows) {
-		_, err := s.verifyBounded(ctx, dummyHash, presented)
+		dummy, err := dummyHash()
+		if err != nil {
+			return nil, err
+		}
+		_, err = s.verifyBounded(ctx, dummy, presented)
 		return nil, err
 	}
 	if err != nil {

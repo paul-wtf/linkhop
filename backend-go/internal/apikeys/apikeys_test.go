@@ -377,7 +377,11 @@ func TestVerifyRunsAtMostFourHashesAtOnce(t *testing.T) {
 }
 
 func TestDummyHashUsesTheCostParametersOfRealHashes(t *testing.T) {
-	if !strings.HasPrefix(dummyHash, wantHashPrefix) {
-		t.Fatalf("dummyHash %q lacks prefix %q", dummyHash, wantHashPrefix)
+	h, err := dummyHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(h, wantHashPrefix) {
+		t.Fatalf("dummyHash %q lacks prefix %q", h, wantHashPrefix)
 	}
 }
