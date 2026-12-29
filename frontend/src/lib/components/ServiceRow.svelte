@@ -99,7 +99,6 @@
     <button
       type="button"
       class="more"
-      aria-label={$t('other_matches')}
       aria-expanded={menuOpen}
       onclick={() => (menuOpen = !menuOpen)}
     >
@@ -112,7 +111,7 @@
   {/if}
 
   {#if menuOpen}
-    <div class="alt-menu" role="menu">
+    <div class="alt-menu" role="menu" aria-label={$t('other_matches')}>
       {#each candidates as cand, ci (cand.url ?? ci)}
         <button
           type="button"

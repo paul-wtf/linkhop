@@ -88,11 +88,11 @@ describe('ServiceRow', () => {
     const { getByRole, getAllByRole, queryByRole } = render(ServiceRow, {
       props: { ...props, result: low }
     });
-    const toggle = getByRole('button', { name: 'Andere Treffer' });
-    expect(toggle).toHaveTextContent('2 weitere');
+    const toggle = getByRole('button', { name: '2 weitere' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
     await fireEvent.click(toggle);
+    expect(getByRole('menu', { name: 'Andere Treffer' })).toBeInTheDocument();
     expect(getAllByRole('menuitemradio')).toHaveLength(3);
     await fireEvent.click(getByRole('menuitemradio', { name: /Nightcall \(Edit\)/ }));
 
@@ -103,11 +103,10 @@ describe('ServiceRow', () => {
   });
 
   it('offers no other matches without alternatives', () => {
-    const { queryByRole, queryByText } = render(ServiceRow, {
+    const { queryByRole } = render(ServiceRow, {
       props: { ...props, result: { ...low, alternatives: undefined } }
     });
-    expect(queryByRole('button', { name: 'Andere Treffer' })).toBeNull();
-    expect(queryByText(/weitere/)).toBeNull();
+    expect(queryByRole('button', { name: /weitere/ })).toBeNull();
   });
 
   it('prints no title for an exact match', () => {
