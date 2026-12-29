@@ -12,6 +12,10 @@
   import SearchResults from '#lib/components/SearchResults.svelte';
   import ShareButton from '#lib/components/ShareButton.svelte';
   import Scene from '#lib/components/Scene.svelte';
+  import StartHeadline from '#lib/components/StartHeadline.svelte';
+  import ServiceStrip from '#lib/components/ServiceStrip.svelte';
+  import RecentCovers from '#lib/components/RecentCovers.svelte';
+  import { t } from '#lib/i18n.ts';
   import { convertBatch, convertPlaylistStream, convertStream, search } from '#lib/api/client.ts';
   import { ApiError } from '#lib/api/types.ts';
   import { addHistory } from '#lib/stores/history.ts';
@@ -55,6 +59,8 @@
   let variant = $derived<'start' | 'result' | 'plain'>(
     view === 'result' || view === 'loading' ? 'result' : view === 'start' ? 'start' : 'plain'
   );
+
+  let setupHint = $derived($t('start_setup_hint', { setup: '|' }).split('|'));
 
   function resetViews() {
     error = null;
@@ -237,6 +243,9 @@
 
 <Scene {variant}>
   {#snippet sky()}
+    {#if view === 'start'}
+      <StartHeadline />
+    {/if}
     <div class="input-wrap" onfocusout={onWrapFocusOut}>
       <InputBar
         bind:value={inputValue}
@@ -250,7 +259,9 @@
         onclose={() => (dropdownOpen = false)}
       />
     </div>
-    {#if view === 'loading'}
+    {#if view === 'start'}
+      <ServiceStrip />
+    {:else if view === 'loading'}
       <Skeleton part="sky" />
     {:else if view === 'result' && result}
       <ResultHero {result}>
@@ -264,7 +275,10 @@
   {/snippet}
 
   {#snippet ground()}
-    {#if view === 'loading'}
+    {#if view === 'start'}
+      <RecentCovers onselect={pick} />
+      <p class="setup-hint">{setupHint[0]}<a href="/setup">{$t('setup')}</a>{setupHint[1]}</p>
+    {:else if view === 'loading'}
       <Skeleton part="ground" />
     {:else if view === 'error' && error}
       {#key error}
@@ -290,5 +304,19 @@
 <style>
   .input-wrap {
     position: relative;
+  }
+  .setup-hint {
+    margin: 36px 0 0;
+    color: var(--text-muted);
+    font-size: 0.86rem;
+    line-height: 1.5;
+  }
+  .setup-hint a {
+    color: var(--text);
+    text-underline-offset: 0.2em;
+  }
+
+  @media (min-width: 860px) {
+    .setup-hint { margin-top: 24px; }
   }
 </style>
