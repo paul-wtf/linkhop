@@ -103,6 +103,20 @@ describe('ServiceRow', () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://tidal/track/10');
   });
 
+  it.each([
+    ['the toggle', () => document.activeElement!],
+    ['an entry', () => document.querySelectorAll('[role="menuitemradio"]')[1]]
+  ])('closes the menu with Escape on %s and keeps the match', async (_name, target) => {
+    const { getByRole, queryByRole } = render(ServiceRow, { props: { ...props, result: low } });
+    const toggle = getByRole('button', { name: '2 weitere' });
+    toggle.focus();
+    await fireEvent.click(toggle);
+    await fireEvent.keyDown(target(), { key: 'Escape' });
+    expect(queryByRole('menu')).toBeNull();
+    expect(toggle).toHaveFocus();
+    expect(getByRole('link')).toHaveAttribute('href', 'https://tidal/track/9');
+  });
+
   it('keeps a picked match when the same answer arrives again', async () => {
     const { getByRole, getAllByRole, rerender } = render(ServiceRow, {
       props: { ...props, result: low }

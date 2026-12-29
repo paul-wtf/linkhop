@@ -19,6 +19,19 @@ const result: ConvertResponse = {
   cache: { hit: false, ttl_seconds: 60 }
 };
 
+// jsdom plays nothing. A browser reports both through events, `play` before anything has loaded.
+function mockPlayback() {
+  const media = HTMLMediaElement.prototype;
+  return {
+    play: vi.spyOn(media, 'play').mockImplementation(async function (this: HTMLMediaElement) {
+      this.dispatchEvent(new Event('play'));
+    }),
+    pause: vi.spyOn(media, 'pause').mockImplementation(function (this: HTMLMediaElement) {
+      this.dispatchEvent(new Event('pause'));
+    })
+  };
+}
+
 describe('ResultHero', () => {
   beforeEach(() => {
     preferredService.set(null);
@@ -34,6 +47,15 @@ describe('ResultHero', () => {
   it('titles the page with the track', () => {
     const { getByRole } = render(ResultHero, { props: { result } });
     expect(getByRole('heading', { level: 1, name: 'Nightcall' })).toBeInTheDocument();
+  });
+
+  it('names an artist once', () => {
+    const artist: ConvertResponse = {
+      ...result,
+      source: { ...result.source, type: 'artist', title: 'Kavinsky' }
+    };
+    const { getAllByText } = render(ResultHero, { props: { result: artist } });
+    expect(getAllByText('Kavinsky')).toHaveLength(1);
   });
 
   it('offers no open button without a preferred service', () => {
@@ -96,12 +118,11 @@ describe('ResultHero', () => {
       ...result,
       source: { ...result.source, preview_url: 'https://preview/x.m4a' }
     };
-    let play: ReturnType<typeof vi.spyOn>;
-    let pause: ReturnType<typeof vi.spyOn>;
+    let play: ReturnType<typeof mockPlayback>['play'];
+    let pause: ReturnType<typeof mockPlayback>['pause'];
 
     beforeEach(() => {
-      play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
-      pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+      ({ play, pause } = mockPlayback());
     });
     afterEach(() => vi.restoreAllMocks());
 
@@ -116,6 +137,30 @@ describe('ResultHero', () => {
       expect(play).toHaveBeenCalledOnce();
       await fireEvent.click(getByRole('button', { name: 'Hörprobe stoppen' }));
       expect(pause).toHaveBeenCalledOnce();
+      expect(getByRole('button', { name: 'Hörprobe abspielen' })).toBeInTheDocument();
+    });
+
+    it('follows the browser when a media key pauses and resumes the preview', async () => {
+      const { container, getByRole } = render(ResultHero, { props: { result: withPreview } });
+      const audio = container.querySelector('audio')!;
+      await fireEvent.click(getByRole('button', { name: 'Hörprobe abspielen' }));
+      await fireEvent.pause(audio);
+      expect(getByRole('button', { name: 'Hörprobe abspielen' })).toBeInTheDocument();
+      await fireEvent.play(audio);
+      expect(getByRole('button', { name: 'Hörprobe stoppen' })).toBeInTheDocument();
+    });
+
+    it('stays playable when it is stopped before the audio has loaded', async () => {
+      const { getByRole } = render(ResultHero, { props: { result: withPreview } });
+      let interrupt!: (reason: DOMException) => void;
+      play.mockImplementation(function (this: HTMLMediaElement) {
+        this.dispatchEvent(new Event('play'));
+        return new Promise((_resolve, reject) => (interrupt = reject));
+      });
+      await fireEvent.click(getByRole('button', { name: 'Hörprobe abspielen' }));
+      await fireEvent.click(getByRole('button', { name: 'Hörprobe stoppen' }));
+      interrupt(new DOMException('interrupted by a call to pause()', 'AbortError'));
+      await new Promise((resolve) => setTimeout(resolve));
       expect(getByRole('button', { name: 'Hörprobe abspielen' })).toBeInTheDocument();
     });
 
@@ -183,8 +228,7 @@ describe('ResultHero', () => {
 
     beforeEach(() => {
       vi.spyOn(coverColor, 'loadCoverHue').mockResolvedValue(null);
-      vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
-      vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+      mockPlayback();
     });
     afterEach(() => vi.restoreAllMocks());
 
@@ -201,6 +245,26 @@ describe('ResultHero', () => {
       const { container, getByRole } = render(ResultHero, { props: { result: track } });
       await fireEvent.click(getByRole('button', { name: 'Hörprobe abspielen' }));
       await fireEvent.error(container.querySelector('audio')!);
+      expect(container.querySelector('.record')).not.toHaveClass('spinning');
+    });
+
+    it('stops spinning when the browser pauses the preview', async () => {
+      const { container, getByRole } = render(ResultHero, { props: { result: track } });
+      await fireEvent.click(getByRole('button', { name: 'Hörprobe abspielen' }));
+      await fireEvent.pause(container.querySelector('audio')!);
+      expect(container.querySelector('.record')).not.toHaveClass('spinning');
+    });
+
+    it('stops spinning when the browser refuses to play', async () => {
+      const { container, getByRole } = render(ResultHero, { props: { result: track } });
+      vi.mocked(HTMLMediaElement.prototype.play).mockImplementation(async function (
+        this: HTMLMediaElement
+      ) {
+        this.dispatchEvent(new Event('play'));
+        throw new DOMException('no supported source', 'NotSupportedError');
+      });
+      await fireEvent.click(getByRole('button', { name: 'Hörprobe abspielen' }));
+      await waitFor(() => expect(container.querySelector('button.cover')).toBeNull());
       expect(container.querySelector('.record')).not.toHaveClass('spinning');
     });
 

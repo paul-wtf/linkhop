@@ -46,18 +46,22 @@
   let playing = $state(false);
   let previewBroken = $state(false);
 
+  function dropPreview() {
+    playing = false;
+    previewBroken = true;
+  }
+
   async function togglePreview() {
     if (!audio) return;
     if (playing) {
       audio.pause();
-      playing = false;
       return;
     }
     try {
       await audio.play();
-      playing = true;
-    } catch {
-      previewBroken = true;
+    } catch (e) {
+      // play() also rejects when a pause comes before the audio has loaded.
+      if ((e as DOMException).name !== 'AbortError') dropPreview();
     }
   }
 
@@ -97,11 +101,9 @@
         bind:this={audio}
         src={result.source.preview_url}
         preload="none"
-        onended={() => (playing = false)}
-        onerror={() => {
-          playing = false;
-          previewBroken = true;
-        }}
+        onplay={() => (playing = true)}
+        onpause={() => (playing = false)}
+        onerror={dropPreview}
       ></audio>
       <button
         type="button"
@@ -128,7 +130,7 @@
 
   <div class="meta">
     <h1 class="title">{result.source.title}</h1>
-    {#if result.source.artists.length}
+    {#if result.source.type !== 'artist' && result.source.artists.length}
       <p class="artists">{result.source.artists.join(', ')}</p>
     {/if}
     {#if result.source.type === 'track' && result.source.album}

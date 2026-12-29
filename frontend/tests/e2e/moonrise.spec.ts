@@ -636,6 +636,52 @@ test.describe('phone details', () => {
     expect(Math.abs((await horizon()) - whileLoading)).toBeLessThanOrEqual(2);
   });
 
+  test('only an inexact match warns about its other matches', async ({ page }) => {
+    const { targets } = result();
+    const alternatives = targets.soundcloud.alternatives;
+    await seed(page, { theme: 'light' });
+    await openResult(page, result({}, { ...targets, deezer: { ...targets.deezer, alternatives } }));
+
+    const colour = (locator: Locator) => locator.evaluate((el) => getComputedStyle(el).color);
+    const more = (id: string) =>
+      page.locator(`[data-service-id="${id}"]`).getByRole('button', { name: '3 weitere' });
+    const muted = await colour(page.getByText(/^Nicht bei /));
+    const warning = await colour(page.getByText(/^Night Bus 61 \(Live\)/));
+    expect(muted).not.toBe(warning);
+    expect(await colour(more('deezer'))).toBe(muted);
+    expect(await colour(more('soundcloud'))).toBe(warning);
+  });
+
+  test('the keyboard goes from the toggle through the other matches to the copy button', async ({
+    page
+  }) => {
+    await seed(page, { theme: 'dark' });
+    await openResult(page);
+    const row = page.locator('[data-service-id="soundcloud"]');
+    const toggle = row.getByRole('button', { name: '3 weitere' });
+    const copy = row.getByRole('button', { name: 'SoundCloud-Link kopieren' });
+    const entries = row.getByRole('menuitemradio');
+    const before = await box(copy);
+
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(entries).toHaveCount(4);
+    expect(await box(copy)).toEqual(before);
+    expect((await box(row.getByRole('menu'))).y).toBeGreaterThanOrEqual(before.bottom);
+
+    for (const entry of await entries.all()) {
+      await page.keyboard.press('Tab');
+      await expect(entry).toBeFocused();
+    }
+    await page.keyboard.press('Tab');
+    await expect(copy).toBeFocused();
+
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Escape');
+    await expect(entries).toHaveCount(0);
+    await expect(toggle).toBeFocused();
+  });
+
   test('a shared link keeps no room for a share button', async ({ page }) => {
     await seed(page, { theme: 'dark' });
     await mockApi(page);

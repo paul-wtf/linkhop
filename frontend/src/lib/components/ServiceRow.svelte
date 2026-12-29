@@ -37,10 +37,18 @@
     menuOpen = false;
   });
 
-  function pick(url: string | null | undefined) {
-    pickedUrl = url ?? null;
+  function closeMenu() {
     menuOpen = false;
     toggle?.focus();
+  }
+
+  function pick(url: string | null | undefined) {
+    pickedUrl = url ?? null;
+    closeMenu();
+  }
+
+  function onMenuKey(event: KeyboardEvent) {
+    if (menuOpen && event.key === 'Escape') closeMenu();
   }
 
   let candidates = $derived.by(() => {
@@ -110,17 +118,14 @@
   {#if alternativeCount > 0}
     <button
       type="button"
-      class="more"
+      class={['more', { inexact: matched }]}
       bind:this={toggle}
       aria-expanded={menuOpen}
       onclick={() => (menuOpen = !menuOpen)}
+      onkeydown={onMenuKey}
     >
       {$t('more_matches', { n: alternativeCount })}
     </button>
-  {/if}
-
-  {#if linkUrl}
-    <CopyButton value={linkUrl} label={$t('copy_service_link', { name: displayName })} />
   {/if}
 
   {#if menuOpen}
@@ -132,6 +137,7 @@
           aria-checked={cand === activeResult}
           class={{ selected: cand === activeResult }}
           onclick={() => pick(cand.url)}
+          onkeydown={onMenuKey}
         >
           <span class="alt-title">
             {[cand.title, cand.artists?.join(', ')].filter(Boolean).join(' · ') || cand.url}
@@ -142,6 +148,10 @@
         </button>
       {/each}
     </div>
+  {/if}
+
+  {#if linkUrl}
+    <CopyButton value={linkUrl} label={$t('copy_service_link', { name: displayName })} />
   {/if}
 </div>
 
@@ -221,7 +231,7 @@
     border: 0;
     border-radius: var(--r-xs);
     background: transparent;
-    color: var(--warning);
+    color: var(--text-muted);
     font: inherit;
     font-size: 0.84rem;
     text-decoration: underline;
@@ -229,11 +239,15 @@
     white-space: nowrap;
     cursor: pointer;
   }
+  .inexact {
+    color: var(--warning);
+  }
   .alt-menu {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    grid-column: 1 / -1;
+    /* The copy button follows in the markup, for the tab order, and belongs in the row above. */
+    grid-area: 2 / 1 / auto / -1;
     min-width: 0;
     margin: 4px 10px 8px 0;
     padding: 6px;
