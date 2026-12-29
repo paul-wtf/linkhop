@@ -1,4 +1,5 @@
 import type { ConvertResponse, TargetResult } from '#lib/api/types.ts';
+import { byServiceOrder } from '#lib/serviceOrder.ts';
 
 export interface RowPlan {
   rows: Array<{ id: string; result: TargetResult | null; isSource: boolean }>;
@@ -28,11 +29,11 @@ export function planRows({
     notFound: [],
     failed: []
   };
-  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
+  const byOrder = byServiceOrder(order);
   // Pending first: it names every target up front, so rows keep their place while answers arrive.
   const candidates = [...new Set([...pending, ...Object.keys(targets)])]
     .filter((id) => id !== sourceService && !hidden.includes(id))
-    .sort((a, b) => Number(b === preferred) - Number(a === preferred) || rank(a) - rank(b));
+    .sort((a, b) => Number(b === preferred) - Number(a === preferred) || byOrder(a, b));
 
   for (const id of candidates) {
     const result = targets[id] ?? null;

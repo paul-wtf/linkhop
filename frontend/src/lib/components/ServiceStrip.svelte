@@ -1,15 +1,11 @@
 <script lang="ts">
   import { t } from '#lib/i18n.ts';
+  import { byServiceOrder } from '#lib/serviceOrder.ts';
   import { serviceOrder } from '#lib/stores/preferences.ts';
   import { services } from '#lib/stores/services.ts';
   import ServiceIcon from './ServiceIcon.svelte';
 
-  function rank(id: string): number {
-    const at = $serviceOrder.indexOf(id);
-    return at < 0 ? $serviceOrder.length : at;
-  }
-
-  let ids = $derived(Object.keys($services).sort((a, b) => rank(a) - rank(b)));
+  let ids = $derived(Object.keys($services).sort(byServiceOrder($serviceOrder)));
   let names = $derived(ids.map((id) => $services[id].name).join(', '));
 </script>
 

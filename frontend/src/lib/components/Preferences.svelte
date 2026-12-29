@@ -1,5 +1,6 @@
 <script lang="ts">
   import { localePref, t, type LocalePref } from '#lib/i18n.ts';
+  import { byServiceOrder } from '#lib/serviceOrder.ts';
   import {
     autoOpen,
     hiddenServices,
@@ -12,9 +13,8 @@
   let open = $state(false);
 
   let orderedServices = $derived.by(() => {
-    const all = Object.values($services);
-    const rank = new Map($serviceOrder.map((id, i) => [id, i]));
-    return [...all].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999));
+    const byOrder = byServiceOrder($serviceOrder);
+    return Object.values($services).sort((a, b) => byOrder(a.id, b.id));
   });
 
   function toggleHidden(id: string) {
