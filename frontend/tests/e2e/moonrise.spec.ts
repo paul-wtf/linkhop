@@ -8,7 +8,16 @@ import type {
 } from '#lib/api/types.ts';
 import { contrastRatio, type Rgb } from '#lib/coverColor.ts';
 import type { HistoryEntry } from '#lib/stores/history.ts';
-import { COVER, DESKTOP, PHONE, SERVICES, mockApi, result, seed } from './fixtures.ts';
+import {
+  COVER,
+  DESKTOP,
+  PHONE,
+  SERVICES,
+  holdConversion,
+  mockApi,
+  result,
+  seed
+} from './fixtures.ts';
 
 const FRAME = 10;
 const FOCUS_RING = 4;
@@ -127,6 +136,25 @@ async function openStart(page: Page) {
   await expect(page.getByRole('heading', { name: /Schick Musik/ })).toBeVisible();
   await expect(page.getByRole('img', { name: /Funktioniert mit/ })).toBeVisible();
   await settle(page);
+}
+
+const input = (page: Page) => page.getByRole('textbox', { name: /streaming-link/i });
+
+async function convertFromInput(page: Page) {
+  const { source } = result();
+  await input(page).fill(source.url);
+  await input(page).press('Enter');
+  await expect(page.getByRole('heading', { name: source.title })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('style', /--tint/);
+}
+
+async function expectStart(page: Page) {
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('heading', { name: /Schick Musik/ })).toBeVisible();
+  await expect(page.locator('.hero')).toHaveCount(0);
+  await expect(page.locator('html')).not.toHaveAttribute('style', /--tint/);
+  await expect(input(page)).toBeEnabled();
+  await expect(input(page)).toHaveValue('');
 }
 
 async function box(locator: Locator) {
@@ -478,6 +506,89 @@ test.describe('phone details', () => {
       .locator('[data-service-id]')
       .evaluateAll((rows) => rows.map((row) => getComputedStyle(row).animationDelay));
     expect(delays).toEqual(['0s', '0s', '0s', '0s', '0s']);
+  });
+
+  test.describe('the way back to the start page', () => {
+    const logo = (page: Page) => page.getByRole('link', { name: 'linkhop' });
+
+    function countConversions(page: Page) {
+      const urls: string[] = [];
+      page.on('request', (request) => {
+        if (request.url().includes('/api/v1/convert/stream')) urls.push(request.url());
+      });
+      return urls;
+    }
+
+    test('the logo leaves a result that was typed in', async ({ page }) => {
+      const conversions = countConversions(page);
+      await seed(page, { theme: 'dark' });
+      await openStart(page);
+      await convertFromInput(page);
+      await expect(page).toHaveURL('/');
+      expect(conversions).toHaveLength(1);
+
+      await logo(page).click();
+      await expectStart(page);
+    });
+
+    test('the logo leaves a result from the address, and history follows', async ({ page }) => {
+      const conversions = countConversions(page);
+      await seed(page, { theme: 'dark' });
+      await openResult(page);
+      expect(conversions).toHaveLength(1);
+
+      await logo(page).click();
+      await expectStart(page);
+
+      await page.goBack();
+      await expect(page.getByRole('heading', { name: 'Night Bus 61' })).toBeVisible();
+      await expect(input(page)).toHaveValue(result().source.url);
+      expect(conversions).toHaveLength(2);
+
+      await page.goForward();
+      await expectStart(page);
+      expect(conversions).toHaveLength(2);
+    });
+
+    test('browser back leaves the album of a typed link', async ({ page }) => {
+      await seed(page, { theme: 'dark' });
+      await openStart(page);
+      await convertFromInput(page);
+      await page.getByRole('link', { name: 'Last Stop First' }).click();
+      await expect(input(page)).toHaveValue(result().source.album_url!);
+      await expect(page.getByRole('heading', { name: 'Night Bus 61' })).toBeVisible();
+
+      await page.goBack();
+      await expectStart(page);
+    });
+
+    test('the logo stops a conversion that is still running', async ({ page }) => {
+      await seed(page, { theme: 'dark' });
+      await mockApi(page);
+      const conversion = await holdConversion(page);
+      await page.goto(`/?url=${encodeURIComponent(result().source.url)}`);
+      await conversion.send('source');
+      await expect(page.locator('[data-service-id="tidal"]')).toHaveAttribute('aria-busy', 'true');
+      await expect(input(page)).toBeDisabled();
+
+      await logo(page).click();
+      await expectStart(page);
+      expect(await conversion.aborted()).toBe(true);
+    });
+  });
+
+  test('a recent cover picked on a scrolled page shows its result from the top', async ({ page }) => {
+    // Low enough for the start page to scroll.
+    await page.setViewportSize({ width: PHONE.width, height: 500 });
+    await seed(page, { theme: 'dark', history: HISTORY });
+    await openStart(page);
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const scrolled = () => page.evaluate(() => scrollY);
+    await expect.poll(scrolled).toBeGreaterThan(100);
+
+    await covers(page).first().click();
+    await expect(page.getByRole('button', { name: 'Teilen' })).toBeAttached();
+    expect(await scrolled()).toBe(0);
   });
 
   test('keyboard focus brings a cut-off cover fully into view', async ({ page }) => {

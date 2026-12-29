@@ -25,6 +25,9 @@ vi.mock('#lib/api/client.ts', () => ({
 
 import Page from './+page.svelte';
 
+// jsdom has none and logs an error.
+vi.stubGlobal('scrollTo', vi.fn());
+
 function response(title: string): ConvertResponse {
   return {
     source: { service: 'deezer', type: 'track', id: '3', url: 'https://deezer/track/3', title, artists: [], artwork: '' },

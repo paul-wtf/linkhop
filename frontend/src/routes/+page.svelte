@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
   import { page, type ReadonlyURLSearchParams } from '$app/state';
   import InputBar from '#lib/components/InputBar.svelte';
   import HistoryDropdown from '#lib/components/HistoryDropdown.svelte';
@@ -217,6 +218,7 @@
       dropdownOpen = false;
       runConvert(detail.url);
       await tick();
+      scrollTo(0, 0);
     });
   }
 
@@ -228,16 +230,27 @@
     }
   }
 
-  function sharedLink(params: ReadonlyURLSearchParams): string | null {
-    return params.get('url') || (params.get('text')?.match(/https?:\/\/\S+/)?.[0] ?? null);
+  function requested(params: ReadonlyURLSearchParams): string | undefined {
+    return (
+      params.get('url') ||
+      params.get('text')?.match(/https?:\/\/\S+/)?.[0] ||
+      params.get('q')?.trim()
+    );
   }
 
   $effect(() => {
-    const params = page.url.searchParams;
-    const link = sharedLink(params);
-    const query = params.get('q')?.trim();
-    if (link) untrack(() => handleSubmit(link));
-    else if (query) untrack(() => handleSubmit(query));
+    const request = requested(page.url.searchParams);
+    if (request) untrack(() => handleSubmit(request));
+  });
+
+  // Not in the effect: the logo on `/` navigates to the address the page already has.
+  afterNavigate(() => {
+    if (requested(page.url.searchParams)) return;
+    currentController?.abort();
+    currentController = null;
+    loading = false;
+    resetViews();
+    inputValue = '';
   });
 </script>
 

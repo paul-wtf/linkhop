@@ -78,14 +78,21 @@ export function result(
 
 const event = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
 
-function stream(response: ConvertResponse): string {
+function streamParts(response: ConvertResponse) {
   const targets = Object.entries(response.targets);
-  return [
-    event('source', { source: response.source, pending: targets.map(([service]) => service) }),
-    ...targets.map(([service, target]) => event('target', { service, result: target })),
-    event('done', response)
-  ].join('');
+  return {
+    source: event('source', {
+      source: response.source,
+      pending: targets.map(([service]) => service)
+    }),
+    targets: targets
+      .map(([service, target]) => event('target', { service, result: target }))
+      .join(''),
+    done: event('done', response)
+  };
 }
+
+const stream = (response: ConvertResponse) => Object.values(streamParts(response)).join('');
 
 function playlistStream({ playlist, tracks }: PlaylistResponse): string {
   return [
@@ -141,6 +148,41 @@ export async function mockApi(
       }
     }
   );
+}
+
+declare global {
+  interface Window {
+    heldConversion: { send: (events: string) => void; aborted: () => boolean };
+  }
+}
+
+// In the page, because route.fulfill can only answer with a whole body.
+export async function holdConversion(page: Page, response: ConvertResponse = result()) {
+  await page.addInitScript(() => {
+    const { fetch } = window;
+    window.fetch = (input, init) => {
+      if (!String(input).includes('/api/v1/convert/stream')) return fetch(input, init);
+      const signal = init!.signal!;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          signal.addEventListener('abort', () => controller.error(signal.reason));
+          window.heldConversion = {
+            send: (events) => controller.enqueue(new TextEncoder().encode(events)),
+            aborted: () => signal.aborted
+          };
+        }
+      });
+      return Promise.resolve(new Response(body));
+    };
+  });
+  const parts = streamParts(response);
+  return {
+    async send(part: keyof typeof parts) {
+      await page.waitForFunction(() => window.heldConversion);
+      await page.evaluate((events) => window.heldConversion.send(events), parts[part]);
+    },
+    aborted: () => page.evaluate(() => window.heldConversion.aborted())
+  };
 }
 
 export async function seed(
