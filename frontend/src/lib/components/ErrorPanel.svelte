@@ -54,7 +54,7 @@
 </section>
 
 <style>
-  /* Freie Card wie ResultCard (base, radius 16, Schatten) — kein
+  /* Freie Card (base, radius 16, Schatten) — kein
      transluzenter Rot-Tint als Hintergrund. Kritikalität kommt allein
      über den linken Akzent-Strip und die rote Überschrift. */
   .panel {

@@ -8,8 +8,8 @@ import AutoOpen from './AutoOpen.svelte';
 import ErrorPanel from './ErrorPanel.svelte';
 import InputBar from './InputBar.svelte';
 import Preferences from './Preferences.svelte';
-import ResultCard from './ResultCard.svelte';
-import ServiceItem from './ServiceItem.svelte';
+import ResultHero from './ResultHero.svelte';
+import ServiceRow from './ServiceRow.svelte';
 import ShareButton from './ShareButton.svelte';
 import ThemeToggle from './ThemeToggle.svelte';
 
@@ -27,11 +27,16 @@ describe('English interface', () => {
   });
 
   it('labels a result row', () => {
-    const { getByText } = render(ServiceItem, {
-      props: { serviceId: 'tidal', displayName: 'Tidal', result: { status: 'not_found' }, isSource: true }
+    const { getByText, getByRole } = render(ServiceRow, {
+      props: {
+        serviceId: 'tidal',
+        displayName: 'Tidal',
+        result: { status: 'ok', url: 'https://tidal/track/2' },
+        isSource: true
+      }
     });
-    expect(getByText('not found')).toBeInTheDocument();
     expect(getByText('source')).toBeInTheDocument();
+    expect(getByRole('button', { name: 'Copy Tidal link' })).toBeInTheDocument();
   });
 
   it('explains an error', () => {
@@ -49,10 +54,10 @@ describe('English interface', () => {
       .getByText('Continuing to Tidal in 3 …')).toBeInTheDocument();
   });
 
-  it('labels the open button on the card', () => {
+  it('labels the open button on the hero', () => {
     services.set({ tidal: { id: 'tidal', name: 'Tidal', capabilities: ['track'] } });
     preferredService.set('tidal');
-    const { getByRole } = render(ResultCard, {
+    const { getByRole } = render(ResultHero, {
       props: {
         result: {
           source: { service: 'deezer', type: 'track', id: '3', url: 'https://deezer/track/3', title: 'N', artists: [], artwork: '' },

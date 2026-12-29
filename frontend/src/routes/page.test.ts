@@ -185,8 +185,20 @@ describe('home page', () => {
         ...whole,
         targets: { tidal: { status: 'not_found' }, spotify: { status: 'ok', url: 'https://spotify/track/9' } }
       });
-      await waitFor(() => expect(row('tidal')).not.toHaveAttribute('aria-busy'));
+      await waitFor(() => expect(container.querySelector('[data-service-id="tidal"]')).toBeNull());
+      expect(await findByText('Nicht bei tidal')).toBeInTheDocument();
       expect(await findByText('Teilen')).toBeInTheDocument();
     });
+  });
+
+  it('puts the track in the sky and its services on the ground', async () => {
+    convert.mockResolvedValue(response('Nightcall'));
+    page.set({ url: new URL('http://localhost/?url=https%3A%2F%2Fdeezer%2Ftrack%2F3') });
+    const { container, findByRole } = render(Page);
+    await findByRole('heading', { level: 1, name: 'Nightcall' });
+    expect(container.querySelector('.scene')).toHaveAttribute('data-variant', 'result');
+    expect(container.querySelector('.sky h1')).toHaveTextContent('Nightcall');
+    expect(container.querySelector('.sky input')).not.toBeNull();
+    expect(container.querySelector('.ground [data-service-id="deezer"]')).not.toBeNull();
   });
 });

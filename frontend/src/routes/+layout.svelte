@@ -19,7 +19,7 @@
       servicesStore.set(map);
     } catch {
       // Services-Load ist Best-Effort: bei Fehler bleibt die Map leer,
-      // ServiceItem fällt auf Service-ID als Display-Name zurück.
+      // ResultServices fällt auf Service-ID als Display-Name zurück.
     }
   });
 </script>

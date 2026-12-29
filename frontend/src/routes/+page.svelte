@@ -3,7 +3,8 @@
   import { page, type ReadonlyURLSearchParams } from '$app/state';
   import InputBar from '#lib/components/InputBar.svelte';
   import HistoryDropdown from '#lib/components/HistoryDropdown.svelte';
-  import ResultCard from '#lib/components/ResultCard.svelte';
+  import ResultHero from '#lib/components/ResultHero.svelte';
+  import ResultServices from '#lib/components/ResultServices.svelte';
   import BatchResults from '#lib/components/BatchResults.svelte';
   import PlaylistView from '#lib/components/PlaylistView.svelte';
   import Skeleton from '#lib/components/Skeleton.svelte';
@@ -38,6 +39,22 @@
   let pending: string[] = $state([]);
   let complete = $state(false);
   let currentController: AbortController | null = null;
+
+  type View = 'loading' | 'error' | 'playlist' | 'batch' | 'search' | 'result' | 'start';
+
+  let view = $derived.by((): View => {
+    if (loading && !result && !playlistMeta) return 'loading';
+    if (error) return 'error';
+    if (playlistMeta) return 'playlist';
+    if (batchResult) return 'batch';
+    if (matches) return 'search';
+    if (result) return 'result';
+    return 'start';
+  });
+
+  let variant = $derived<'start' | 'result' | 'plain'>(
+    view === 'result' || view === 'loading' ? 'result' : view === 'start' ? 'start' : 'plain'
+  );
 
   function resetViews() {
     error = null;
@@ -218,7 +235,7 @@
   });
 </script>
 
-<Scene>
+<Scene {variant}>
   {#snippet sky()}
     <div class="input-wrap" onfocusout={onWrapFocusOut}>
       <InputBar
@@ -233,34 +250,39 @@
         onclose={() => (dropdownOpen = false)}
       />
     </div>
+    {#if view === 'loading'}
+      <Skeleton part="sky" />
+    {:else if view === 'result' && result}
+      <ResultHero {result}>
+        {#snippet share(res)}
+          {#if complete}
+            <ShareButton sourceUrl={res.source.url} title={res.source.title} />
+          {/if}
+        {/snippet}
+      </ResultHero>
+    {/if}
   {/snippet}
 
   {#snippet ground()}
-    {#if loading && !result && !playlistMeta}
-      <Skeleton />
-    {:else if error}
+    {#if view === 'loading'}
+      <Skeleton part="ground" />
+    {:else if view === 'error' && error}
       {#key error}
         <ErrorPanel {error} />
       {/key}
-    {:else if playlistMeta}
+    {:else if view === 'playlist' && playlistMeta}
       <PlaylistView
         meta={playlistMeta}
         tracks={playlistTracks}
         streaming={playlistStreaming}
         totalExpected={playlistExpected}
       />
-    {:else if batchResult}
+    {:else if view === 'batch' && batchResult}
       <BatchResults batch={batchResult} />
-    {:else if matches}
+    {:else if view === 'search' && matches}
       <SearchResults results={matches} onselect={pick} />
-    {:else if result}
-      <ResultCard {result} {pending}>
-        {#snippet share(res)}
-          {#if complete}
-            <ShareButton sourceUrl={res.source.url} title={res.source.title} />
-          {/if}
-        {/snippet}
-      </ResultCard>
+    {:else if view === 'result' && result}
+      <ResultServices {result} {pending} />
     {/if}
   {/snippet}
 </Scene>

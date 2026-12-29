@@ -1,51 +1,78 @@
 <script lang="ts">
   import { t } from '#lib/i18n.ts';
-  // Layout placeholder shown while a conversion is in flight.
+
+  interface Props {
+    part: 'sky' | 'ground';
+  }
+
+  let { part }: Props = $props();
 </script>
 
-<div class="card" aria-busy="true" aria-label={$t('loading')}>
-  <div class="cover shimmer"></div>
-  <div class="meta">
-    <div class="line shimmer w-60"></div>
-    <div class="line shimmer w-40"></div>
-    <div class="line shimmer w-90"></div>
-    <div class="line shimmer w-90"></div>
-    <div class="line shimmer w-90"></div>
+{#if part === 'sky'}
+  <div class="hero" role="status" aria-busy="true" aria-label={$t('loading')}>
+    <div class="cover shimmer"></div>
+    <div class="meta">
+      <div class="title shimmer"></div>
+      <div class="artists shimmer"></div>
+      <div class="action shimmer"></div>
+    </div>
   </div>
-</div>
+{:else}
+  <div class="rows" aria-hidden="true">
+    {#each { length: 4 }, i (i)}
+      <div class="bar shimmer"></div>
+    {/each}
+  </div>
+{/if}
 
 <style>
-  /* Gleiches Fenster-Primitiv wie ResultCard, damit der Skeleton nicht
-     "poppt", wenn er durch das echte Ergebnis ersetzt wird. */
-  .card {
+  /* Margin, cover size and text offset repeat ResultHero, so nothing jumps when it takes over. */
+  .hero {
     display: flex;
-    gap: 1.25rem;
-    padding: 1.25rem;
-    background: var(--base);
-    border-radius: var(--r-xl);
-    box-shadow: var(--shadow-card);
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 20px;
   }
   .cover {
-    width: 138px;
-    height: 138px;
-    border-radius: var(--r-md);
+    align-self: flex-start;
     flex-shrink: 0;
+    width: 140px;
+    height: 140px;
+    border-radius: var(--r-md);
     view-transition-name: cover;
   }
+  /* Flex keeps the margins below from collapsing. */
   .meta {
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
-    flex: 1;
-    padding-top: 0.4rem;
   }
-  .line {
-    height: 0.85rem;
+  .title {
+    width: 60%;
+    height: 23px;
+    margin-block: 3px;
     border-radius: var(--r-xs);
   }
-  .w-40 { width: 40%; }
-  .w-60 { width: 60%; }
-  .w-90 { width: 90%; }
+  .artists {
+    width: 40%;
+    height: 14px;
+    margin-block: 8px 4px;
+    border-radius: var(--r-xs);
+  }
+  .action {
+    height: 48px;
+    /* Includes the room of a track's album line. */
+    margin-top: 36px;
+    border-radius: var(--r-md);
+  }
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .bar {
+    height: 48px;
+    border-radius: var(--r-md);
+  }
 
   /* Shimmer wandert von surface0 zu surface1 — kein Blur, keine
      Akzentfarbe im Chrome. */
@@ -53,14 +80,19 @@
     background:
       linear-gradient(
         100deg,
-        var(--surface0) 0%,
-        var(--surface0) 40%,
-        var(--surface1) 50%,
-        var(--surface0) 60%,
-        var(--surface0) 100%
+        var(--from, var(--surface0)) 0%,
+        var(--from, var(--surface0)) 40%,
+        var(--to, var(--surface1)) 50%,
+        var(--from, var(--surface0)) 60%,
+        var(--from, var(--surface0)) 100%
       );
     background-size: 200% 100%;
     animation: shimmer 1.6s ease-in-out infinite;
+  }
+  /* Latte surface0 is nearly the colour of the back ridge and vanishes on it. */
+  :global([data-theme='light']) .hero .shimmer {
+    --from: var(--surface1);
+    --to: var(--surface0);
   }
 
   @keyframes shimmer {
@@ -68,10 +100,21 @@
     100% { background-position: -200% 0; }
   }
 
-  @media (max-width: 639px) {
-    .card { flex-direction: column; align-items: center; padding: 1.1rem; }
-    .cover { width: 100%; max-width: 220px; height: auto; aspect-ratio: 1 / 1; }
-    .meta { width: 100%; }
+  @media (min-width: 860px) {
+    .hero {
+      flex-direction: row;
+      align-items: center;
+      column-gap: 222px;
+      margin-top: 60px;
+    }
+    .cover {
+      align-self: center;
+      width: 220px;
+      height: 220px;
+    }
+    .meta { flex: 1; }
+    .title { height: 31px; margin-block: 4px; }
+    .action { margin-top: 40px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
