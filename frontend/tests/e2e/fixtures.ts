@@ -102,10 +102,10 @@ export async function mockApi(
     search?: SearchResponse;
     batch?: BatchConvertResponse;
     playlist?: PlaylistResponse;
-    convertStatus?: number;
+    convertError?: { status: number; message: string };
   } = {}
 ): Promise<void> {
-  const error = (code: string) => ({ error: { code, message: `mocked ${code}` } });
+  const error = (code: string, message = `mocked ${code}`) => ({ error: { code, message } });
 
   await page.route(
     (url) => url.pathname.startsWith('/api/'),
@@ -118,8 +118,11 @@ export async function mockApi(
         case '/api/v1/search':
           return route.fulfill({ json: opts.search ?? { results: [] } });
         case '/api/v1/convert/stream':
-          return opts.convertStatus
-            ? route.fulfill({ status: opts.convertStatus, json: error('convert_failed') })
+          return opts.convertError
+            ? route.fulfill({
+                status: opts.convertError.status,
+                json: error('convert_failed', opts.convertError.message)
+              })
             : route.fulfill({
                 contentType: 'text/event-stream',
                 body: stream(opts.convert ?? result())

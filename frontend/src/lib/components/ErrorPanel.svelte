@@ -102,6 +102,7 @@
     color: var(--text-muted);
     font-family: var(--font-mono);
     font-size: 0.82rem;
+    overflow-wrap: anywhere;
   }
   .debug {
     min-height: 44px;
@@ -113,10 +114,10 @@
     font: inherit;
     font-size: 0.82rem;
     cursor: pointer;
-    transition: background var(--dur-fast) var(--ease-out);
   }
   .debug:hover {
-    background: var(--mantle);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   @media (prefers-reduced-motion: reduce) {

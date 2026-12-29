@@ -1,10 +1,10 @@
 <script lang="ts">
   import { t } from '#lib/i18n.ts';
   import { services } from '#lib/stores/services.ts';
-  import { preferredService, useDeepLinks } from '#lib/stores/preferences.ts';
-  import { toDeepLink } from '#lib/deepLinks.ts';
+  import { preferredService } from '#lib/stores/preferences.ts';
   import { downloadText, toCsv, toJson, toM3u } from '#lib/playlistExport.ts';
   import type { PlaylistMeta, PlaylistResponse, PlaylistTrackResult } from '#lib/api/types.ts';
+  import ServiceChips from './ServiceChips.svelte';
 
   interface Props {
     meta: PlaylistMeta;
@@ -41,10 +41,6 @@
 
   function exportJson() {
     downloadText(`${safeSlug}.json`, toJson(asResponse()), 'application/json');
-  }
-
-  function linkHref(service: string, url: string): string {
-    return $useDeepLinks ? toDeepLink(service, url) : url;
   }
 </script>
 
@@ -99,26 +95,7 @@
         </div>
         {#if item.status === 'ok' && item.result}
           <div class="links">
-            <a
-              class="chip is-source"
-              href={linkHref(item.result.source.service, item.result.source.url)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {$services[item.result.source.service]?.name ?? item.result.source.service}
-            </a>
-            {#each Object.entries(item.result.targets) as [sid, target] (sid)}
-              {#if (target.status === 'ok' || target.status === 'ok_low') && target.url}
-                <a
-                  class="chip"
-                  href={linkHref(sid, target.url)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {$services[sid]?.name ?? sid}{target.status === 'ok_low' ? ' ~' : ''}
-                </a>
-              {/if}
-            {/each}
+            <ServiceChips result={item.result} />
           </div>
         {:else if item.error}
           <span class="err">{item.error.message}</span>
@@ -195,7 +172,8 @@
     cursor: pointer;
   }
   .export-bar button:hover {
-    background: var(--mantle);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .tracks {
     list-style: none;
@@ -238,31 +216,7 @@
     color: var(--text-soft);
   }
   .links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
     padding-left: 2.05rem;
-  }
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    min-height: 44px;
-    font-size: 0.75rem;
-    padding: 0 0.75rem;
-    border-radius: 999px;
-    background: var(--mantle);
-    color: var(--text);
-    text-decoration: none;
-  }
-  .chip:hover {
-    background: var(--base);
-  }
-  .chip.is-source {
-    background: var(--accent-text);
-    color: var(--accent-contrast);
-    font-weight: 600;
   }
   .err {
     font-size: 0.78rem;

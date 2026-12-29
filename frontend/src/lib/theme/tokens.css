@@ -22,7 +22,6 @@
   --r-sm: 8px;
   --r-md: 10px;
   --r-lg: 16px;
-  --r-xl: 16px;
   --r-pill: 10px;
 
   /* Motion: 200ms Farbe/Opacity, 350ms Position/Größe mit Überschwingen
@@ -31,7 +30,6 @@
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --dur-fast: 200ms;
   --dur: 350ms;
-  --dur-slow: 350ms;
 
   /* Typography — JetBrains Mono für alles. */
   --font-display:

@@ -120,6 +120,13 @@ async function box(locator: Locator) {
   return { ...found, right: found.x + found.width, bottom: found.y + found.height };
 }
 
+const textRight = (locator: Locator) =>
+  locator.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect().right;
+  });
+
 const pageSize = (page: Page) =>
   page.evaluate(() => ({
     width: document.documentElement.scrollWidth,
@@ -157,6 +164,16 @@ async function expectReadableOnHover(buttons: Locator, count: number) {
     expect(contrastRatio(rgb(text), rgb(surface)), `${text} on ${surface}`).toBeGreaterThanOrEqual(
       4.5
     );
+  }
+}
+
+async function expectSameSurfaceOnHover(buttons: Locator) {
+  for (const button of await buttons.all()) {
+    const surface = await button.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await button.hover();
+    await settle(button.page());
+    await expect(button).toHaveCSS('background-color', surface);
+    await expect(button).toHaveCSS('text-decoration-line', 'underline');
   }
 }
 
@@ -245,7 +262,7 @@ for (const theme of ['dark', 'light'] as const) {
 
     test('an error sits on the ground', async ({ page }) => {
       await seed(page, { theme });
-      await mockApi(page, { convertStatus: 400 });
+      await mockApi(page, { convertError: { status: 400, message: 'mocked convert_failed' } });
       await page.goto('/?url=https://not-a-music-service.example/xyz');
       const alert = page.getByRole('alert');
       await expect(alert).toBeVisible();
@@ -255,6 +272,7 @@ for (const theme of ['dark', 'light'] as const) {
       await expectNoCard(alert);
       await expectTargets(alert, 1);
       await checkAndCapture(page, `phone-error-${theme}`);
+      await expectSameSurfaceOnHover(alert.getByRole('button'));
       await expectReadableOnHover(alert.getByRole('button'), 1);
     });
 
@@ -270,6 +288,7 @@ for (const theme of ['dark', 'light'] as const) {
       for (const block of blocks) await expectNoCard(block);
       await expectTargets(page.locator('.scene'), 5);
       await checkAndCapture(page, `phone-setup-${theme}`);
+      await expectSameSurfaceOnHover(page.locator('.block button'));
       await expectReadableOnHover(page.locator('.block button'), 3);
     });
 
@@ -285,6 +304,7 @@ for (const theme of ['dark', 'light'] as const) {
       await expectTargets(page.locator('.batch'), 12);
       expect((await pageSize(page)).width).toBeLessThanOrEqual(PHONE.width);
       await checkAndCapture(page, `phone-batch-${theme}`);
+      await expectReadableOnHover(page.locator('.batch a'), 12);
     });
 
     test('a playlist sits on the ground', async ({ page }) => {
@@ -301,7 +321,9 @@ for (const theme of ['dark', 'light'] as const) {
       await expectTargets(page.locator('.playlist'), 17);
       expect((await pageSize(page)).width).toBeLessThanOrEqual(PHONE.width);
       await checkAndCapture(page, `phone-playlist-${theme}`);
+      await expectSameSurfaceOnHover(page.locator('.export-bar button'));
       await expectReadableOnHover(page.locator('.export-bar button'), 3);
+      await expectReadableOnHover(page.locator('.tracks a'), 12);
     });
 
     test('the auto-open countdown can be cancelled with a thumb', async ({ page }) => {
@@ -318,6 +340,7 @@ for (const theme of ['dark', 'light'] as const) {
 
       await expectTargets(countdown, 1);
       await checkAndCapture(page, `phone-shared-${theme}`);
+      await expectReadableOnHover(countdown.getByRole('button'), 1);
     });
   });
 
@@ -363,12 +386,20 @@ test.describe('phone details', () => {
 
     expect((await pageSize(page)).width).toBeLessThanOrEqual(PHONE.width);
     // The hero clips its overflow, so the page width alone would miss a title that runs off.
-    const text = await page.getByRole('heading', { level: 1 }).evaluate((heading) => {
-      const range = document.createRange();
-      range.selectNodeContents(heading);
-      return range.getBoundingClientRect().right;
-    });
-    expect(text).toBeLessThanOrEqual(PHONE.width - FRAME);
+    expect(await textRight(page.getByRole('heading', { level: 1 }))).toBeLessThanOrEqual(
+      PHONE.width - FRAME
+    );
+  });
+
+  test('a long host name in an error wraps', async ({ page }) => {
+    const host = `${'n'.repeat(63)}.example`;
+    await seed(page, { theme: 'dark' });
+    await mockApi(page, { convertError: { status: 400, message: `unsupported host: ${host}` } });
+    await page.goto(`/?url=https://${host}/xyz`);
+
+    const detail = page.getByText(`unsupported host: ${host}`);
+    await expect(detail).toBeVisible();
+    expect(await textRight(detail)).toBeLessThanOrEqual(PHONE.width - FRAME);
   });
 
   test('nothing matched', async ({ page }) => {
