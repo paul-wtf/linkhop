@@ -5,6 +5,7 @@
   import Skeleton from '#lib/components/Skeleton.svelte';
   import ErrorPanel from '#lib/components/ErrorPanel.svelte';
   import AutoOpen from '#lib/components/AutoOpen.svelte';
+  import Scene from '#lib/components/Scene.svelte';
   import { t } from '#lib/i18n.ts';
   import { preferredLink } from '#lib/preferred.ts';
   import { autoOpen, preferredService } from '#lib/stores/preferences.ts';
@@ -30,24 +31,28 @@
   });
 </script>
 
-<div class="lookup">
-  {#if loading}
-    <Skeleton />
-  {:else if error}
-    {#key error}
-      <ErrorPanel {error} />
-    {/key}
-  {:else if result}
-    {@const openUrl = $autoOpen ? preferredLink(result, $preferredService) : null}
-    {#if openUrl && $preferredService}
-      <AutoOpen url={openUrl} serviceName={$services[$preferredService]?.name ?? $preferredService} />
-    {/if}
-    <ResultCard {result} />
-    {#if result.opens}
-      <p class="opens">{$t(result.opens === 1 ? 'opens_one' : 'opens_other', { n: result.opens })}</p>
-    {/if}
-  {/if}
-</div>
+<Scene>
+  {#snippet ground()}
+    <div class="lookup">
+      {#if loading}
+        <Skeleton />
+      {:else if error}
+        {#key error}
+          <ErrorPanel {error} />
+        {/key}
+      {:else if result}
+        {@const openUrl = $autoOpen ? preferredLink(result, $preferredService) : null}
+        {#if openUrl && $preferredService}
+          <AutoOpen url={openUrl} serviceName={$services[$preferredService]?.name ?? $preferredService} />
+        {/if}
+        <ResultCard {result} />
+        {#if result.opens}
+          <p class="opens">{$t(result.opens === 1 ? 'opens_one' : 'opens_other', { n: result.opens })}</p>
+        {/if}
+      {/if}
+    </div>
+  {/snippet}
+</Scene>
 
 <style>
   .lookup {

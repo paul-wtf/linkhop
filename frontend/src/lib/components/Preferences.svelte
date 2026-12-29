@@ -139,8 +139,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2.4rem;
-    height: 2.4rem;
+    width: 44px;
+    height: 44px;
     padding: 0;
     background: var(--surface0);
     border: 0;

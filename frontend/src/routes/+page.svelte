@@ -10,6 +10,7 @@
   import ErrorPanel from '#lib/components/ErrorPanel.svelte';
   import SearchResults from '#lib/components/SearchResults.svelte';
   import ShareButton from '#lib/components/ShareButton.svelte';
+  import Scene from '#lib/components/Scene.svelte';
   import { convertBatch, convertPlaylistStream, convertStream, search } from '#lib/api/client.ts';
   import { ApiError } from '#lib/api/types.ts';
   import { addHistory } from '#lib/stores/history.ts';
@@ -217,55 +218,54 @@
   });
 </script>
 
-<div class="home">
-  <div class="input-wrap" onfocusout={onWrapFocusOut}>
-    <InputBar
-      bind:value={inputValue}
-      disabled={loading}
-      onsubmit={(detail) => handleSubmit(detail.url)}
-      onfocus={() => (dropdownOpen = true)}
-    />
-    <HistoryDropdown
-      open={dropdownOpen}
-      onselect={pick}
-      onclose={() => (dropdownOpen = false)}
-    />
-  </div>
+<Scene>
+  {#snippet sky()}
+    <div class="input-wrap" onfocusout={onWrapFocusOut}>
+      <InputBar
+        bind:value={inputValue}
+        disabled={loading}
+        onsubmit={(detail) => handleSubmit(detail.url)}
+        onfocus={() => (dropdownOpen = true)}
+      />
+      <HistoryDropdown
+        open={dropdownOpen}
+        onselect={pick}
+        onclose={() => (dropdownOpen = false)}
+      />
+    </div>
+  {/snippet}
 
-  {#if loading && !result && !playlistMeta}
-    <Skeleton />
-  {:else if error}
-    {#key error}
-      <ErrorPanel {error} />
-    {/key}
-  {:else if playlistMeta}
-    <PlaylistView
-      meta={playlistMeta}
-      tracks={playlistTracks}
-      streaming={playlistStreaming}
-      totalExpected={playlistExpected}
-    />
-  {:else if batchResult}
-    <BatchResults batch={batchResult} />
-  {:else if matches}
-    <SearchResults results={matches} onselect={pick} />
-  {:else if result}
-    <ResultCard {result} {pending}>
-      {#snippet share(res)}
-        {#if complete}
-          <ShareButton sourceUrl={res.source.url} title={res.source.title} />
-        {/if}
-      {/snippet}
-    </ResultCard>
-  {/if}
-</div>
+  {#snippet ground()}
+    {#if loading && !result && !playlistMeta}
+      <Skeleton />
+    {:else if error}
+      {#key error}
+        <ErrorPanel {error} />
+      {/key}
+    {:else if playlistMeta}
+      <PlaylistView
+        meta={playlistMeta}
+        tracks={playlistTracks}
+        streaming={playlistStreaming}
+        totalExpected={playlistExpected}
+      />
+    {:else if batchResult}
+      <BatchResults batch={batchResult} />
+    {:else if matches}
+      <SearchResults results={matches} onselect={pick} />
+    {:else if result}
+      <ResultCard {result} {pending}>
+        {#snippet share(res)}
+          {#if complete}
+            <ShareButton sourceUrl={res.source.url} title={res.source.title} />
+          {/if}
+        {/snippet}
+      </ResultCard>
+    {/if}
+  {/snippet}
+</Scene>
 
 <style>
-  .home {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-  }
   .input-wrap {
     position: relative;
   }

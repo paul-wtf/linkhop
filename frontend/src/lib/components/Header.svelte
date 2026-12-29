@@ -39,9 +39,9 @@
     align-items: center;
     gap: 1rem;
     height: 100%;
-    max-width: 780px;
+    max-width: var(--shell);
     margin: 0 auto;
-    padding: 0 clamp(1rem, 4vw, 2rem);
+    padding: 0 var(--pad);
   }
   .actions {
     display: flex;
@@ -49,9 +49,12 @@
     gap: 0.5rem;
   }
   .setup-link {
-    padding: 0.35rem 0.65rem;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 0.65rem;
     border-radius: var(--r-md);
-    color: var(--text-muted);
+    color: var(--text-soft);
     font-size: 0.84rem;
     text-decoration: none;
     transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);

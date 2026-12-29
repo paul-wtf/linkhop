@@ -3,7 +3,6 @@
   import '@fontsource-variable/jetbrains-mono/wght-italic.css';
   import '#lib/theme/tokens.css';
   import Header from '#lib/components/Header.svelte';
-  import Wallpaper from '#lib/components/Wallpaper.svelte';
   import { onMount } from 'svelte';
   import { services as servicesStore } from '#lib/stores/services.ts';
   import { services as fetchServices } from '#lib/api/client.ts';
@@ -25,7 +24,6 @@
   });
 </script>
 
-<Wallpaper />
 <Header />
 <main>
   {@render children?.()}
@@ -40,12 +38,6 @@
 <div class="zen-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
 <style>
-  main {
-    max-width: 720px;
-    margin: 0 auto;
-    padding: clamp(1.5rem, 4vw, 3rem) clamp(1rem, 4vw, 2rem) 4rem;
-  }
-
   /* NIEMALS box-shadow: 0 0 0 100vmax statt border verwenden — bricht die
      Tile-Rasterization in Chromium bei Full-Page-Rendering (auf paul.wtf
      verifiziert). Nur das Border-Rezept unten. */
