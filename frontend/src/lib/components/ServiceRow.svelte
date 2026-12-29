@@ -27,8 +27,11 @@
   let pickedIndex = $state(0);
   let menuOpen = $state(false);
 
+  // The URL, not the object: a stream repeats the same answer as a new object, which must keep a pick.
+  let matchUrl = $derived(result?.url);
+
   $effect(() => {
-    void result;
+    void matchUrl;
     pickedIndex = 0;
     menuOpen = false;
   });

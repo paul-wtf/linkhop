@@ -102,6 +102,16 @@ describe('ServiceRow', () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://tidal/track/10');
   });
 
+  it('keeps a picked match when the same answer arrives again', async () => {
+    const { getByRole, getAllByRole, rerender } = render(ServiceRow, {
+      props: { ...props, result: low }
+    });
+    await fireEvent.click(getByRole('button', { name: '2 weitere' }));
+    await fireEvent.click(getAllByRole('menuitemradio')[1]);
+    await rerender({ result: { ...low } });
+    expect(getByRole('link')).toHaveAttribute('href', 'https://tidal/track/10');
+  });
+
   it('offers no other matches without alternatives', () => {
     const { queryByRole } = render(ServiceRow, {
       props: { ...props, result: { ...low, alternatives: undefined } }
