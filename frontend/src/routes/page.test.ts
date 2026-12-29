@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, waitFor, fireEvent } from '@testing-library/svelte';
 import type { ConvertResponse } from '#lib/api/types.ts';
 import { addHistory, clearHistory } from '#lib/stores/history.ts';
+import { services } from '#lib/stores/services.ts';
 
 const { page } = vi.hoisted(() => ({ page: { set: (_: { url: URL }) => {} } }));
 vi.mock('$app/state', async () => {
@@ -36,6 +37,7 @@ describe('home page', () => {
   beforeEach(() => {
     localStorage.clear();
     clearHistory();
+    services.set({});
     convert.mockReset();
     search.mockReset();
     page.set({ url: new URL('http://localhost/') });
@@ -194,8 +196,18 @@ describe('home page', () => {
   });
 
   it('shows the start view until something is asked', async () => {
+    services.set({ deezer: { id: 'deezer', name: 'Deezer', capabilities: ['track'] } });
+    addHistory({
+      sourceUrl: 'https://deezer/track/9',
+      title: 'OutRun',
+      artists: ['Kavinsky'],
+      coverUrl: null,
+      timestamp: 1
+    });
     const { container, getByRole, findByRole, queryByRole } = render(Page);
     expect(container.querySelector('.scene')).toHaveAttribute('data-variant', 'start');
+    expect(container.querySelector('.sky .strip')).not.toBeNull();
+    expect(container.querySelector('.ground .recent')).not.toBeNull();
     expect(getByRole('heading', { level: 1, name: /Schick Musik/ })).toBeInTheDocument();
     expect(getByRole('link', { name: 'Setup' })).toHaveAttribute('href', '/setup');
 

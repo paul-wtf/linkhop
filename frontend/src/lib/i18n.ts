@@ -4,7 +4,7 @@ export type Locale = 'de' | 'en';
 export type LocalePref = Locale | 'auto';
 
 const de = {
-  input_placeholder: 'Link einfügen oder suchen',
+  input_placeholder: 'Link oder Suche',
   input_label: 'Streaming-Link oder Suche',
   convert: 'Konvertieren',
   history: 'Verlauf',

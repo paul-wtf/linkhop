@@ -311,7 +311,7 @@ New and changed strings, English and German:
 
 | Key | English | German |
 |---|---|---|
-| `input_placeholder` | Paste a link or search | Link einfügen oder suchen |
+| `input_placeholder` | Paste a link or search | Link oder Suche |
 | `album` | on | auf |
 | `copy_formatted` | Copy all links | Alle Links kopieren |
 | `start_headline` | Send music to people who use a different app. | Schick Musik an Leute, die eine andere App nutzen. |

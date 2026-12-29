@@ -17,10 +17,8 @@
 
   function reveal(event: FocusEvent) {
     const button = event.currentTarget as HTMLElement;
-    // Browsers leave a half-visible button where it is, which cuts its focus ring. A pointer
-    // press must not scroll, or the click lands next to the cover.
+    // Keyboard only, or a click misses; 'start' because 'nearest' can snap back and cut the ring.
     if (button.matches(':focus-visible')) {
-      // 'start' is a snap point; 'nearest' can fall between two and snap back.
       button.scrollIntoView({ block: 'nearest', inline: 'start' });
     }
   }
