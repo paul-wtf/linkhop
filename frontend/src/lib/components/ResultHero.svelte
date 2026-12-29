@@ -20,8 +20,11 @@
   let hue: Hue | null = $state(null);
   let tint = $derived(hue ? hslCss(accentFor(hue, $effectiveTheme)) : null);
 
+  // `result` is replaced with every streamed answer; the derived value only changes with the cover.
+  let artwork = $derived(result.source.artwork);
+
   $effect(() => {
-    const src = result.source.artwork;
+    const src = artwork;
     hue = null;
     if (!src) return;
     let stale = false;
@@ -95,7 +98,10 @@
         src={result.source.preview_url}
         preload="none"
         onended={() => (playing = false)}
-        onerror={() => (previewBroken = true)}
+        onerror={() => {
+          playing = false;
+          previewBroken = true;
+        }}
       ></audio>
       <button
         type="button"

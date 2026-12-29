@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/svelte';
+import { createRawSnippet } from 'svelte';
 import ResultHero from './ResultHero.svelte';
 import * as coverColor from '#lib/coverColor.ts';
 import { preferredService, useDeepLinks } from '#lib/stores/preferences.ts';
@@ -79,6 +80,17 @@ describe('ResultHero', () => {
     expect(container.querySelector('.actions')).not.toHaveClass('has-open');
   });
 
+  it('puts the share snippet last among the actions', () => {
+    preferredService.set('tidal');
+    const share = createRawSnippet<[ConvertResponse]>((res) => ({
+      render: () => `<span class="shared">${res().source.url}</span>`
+    }));
+    const { container } = render(ResultHero, { props: { result, share } });
+    const last = container.querySelector('.actions')!.lastElementChild;
+    expect(last).toHaveClass('shared');
+    expect(last).toHaveTextContent('https://deezer/track/3');
+  });
+
   describe('preview', () => {
     const withPreview: ConvertResponse = {
       ...result,
@@ -145,6 +157,22 @@ describe('ResultHero', () => {
       unmount();
       expect(tint()).toBe('');
     });
+
+    it('keeps the tint while services answer', async () => {
+      const load = vi.spyOn(coverColor, 'loadCoverHue').mockResolvedValue({ h: 200, s: 0.6 });
+      const { rerender } = render(ResultHero, { props: { result: withCover } });
+      await waitFor(() => expect(tint()).not.toBe(''));
+      const before = tint();
+      await rerender({
+        result: {
+          ...withCover,
+          source: { ...withCover.source },
+          targets: { ...withCover.targets, deezer: { status: 'ok', url: 'https://deezer/track/3' } }
+        }
+      });
+      expect(tint()).toBe(before);
+      expect(load).toHaveBeenCalledOnce();
+    });
   });
 
   describe('record', () => {
@@ -167,6 +195,13 @@ describe('ResultHero', () => {
       expect(record).not.toHaveClass('spinning');
       await fireEvent.click(getByRole('button', { name: 'Hörprobe abspielen' }));
       expect(record).toHaveClass('spinning');
+    });
+
+    it('stops spinning when the audio fails while playing', async () => {
+      const { container, getByRole } = render(ResultHero, { props: { result: track } });
+      await fireEvent.click(getByRole('button', { name: 'Hörprobe abspielen' }));
+      await fireEvent.error(container.querySelector('audio')!);
+      expect(container.querySelector('.record')).not.toHaveClass('spinning');
     });
 
     it('is left out for an artist', () => {
