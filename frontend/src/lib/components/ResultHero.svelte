@@ -58,6 +58,8 @@
     }
   }
 
+  let hasRecord = $derived(Boolean(result.source.artwork) && result.source.type !== 'artist');
+
   let openWebUrl = $derived(preferredLink(result, $preferredService));
   let openUrl = $derived(
     openWebUrl && $preferredService && $useDeepLinks
@@ -82,9 +84,9 @@
   {/if}
 {/snippet}
 
-<div class="hero">
+<div class={['hero', { bare: !hasRecord }]}>
   <div class="stage">
-    {#if result.source.artwork && result.source.type !== 'artist'}
+    {#if hasRecord}
       <Record spinning={playing} />
     {/if}
     {#if result.source.preview_url && !previewBroken}
@@ -306,6 +308,7 @@
       column-gap: calc(var(--record-x) + var(--record-size) - var(--cover) + 32px);
       margin-top: 60px;
     }
+    .bare { column-gap: 32px; }
     .stage { align-self: center; }
     .meta { flex: 1; }
     .title { font-size: 34px; line-height: 1.15; }

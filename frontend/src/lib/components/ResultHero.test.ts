@@ -179,6 +179,17 @@ describe('ResultHero', () => {
       const { container } = render(ResultHero, { props: { result } });
       expect(container.querySelector('.record')).toBeNull();
     });
+
+    it('keeps no room for a record that is not there', () => {
+      const artist: ConvertResponse = { ...track, source: { ...track.source, type: 'artist' } };
+      const bare = (props: ConvertResponse) =>
+        render(ResultHero, { props: { result: props } })
+          .container.querySelector('.hero')!
+          .classList.contains('bare');
+      expect(bare(track)).toBe(false);
+      expect(bare(artist)).toBe(true);
+      expect(bare(result)).toBe(true);
+    });
   });
 
   describe('album of a track', () => {
