@@ -531,6 +531,15 @@ test.describe('phone details', () => {
 test.describe('desktop details', () => {
   test.use({ viewport: DESKTOP });
 
+  test('the logo mark sits in the middle of the header', async ({ page }) => {
+    await seed(page, { theme: 'dark' });
+    await openStart(page);
+
+    const mark = await box(page.locator('.brand .mark'));
+    const header = await box(page.getByRole('banner'));
+    expect((mark.y + mark.bottom) / 2).toBeCloseTo((header.y + header.bottom) / 2, 0);
+  });
+
   test('without artwork the text starts 32 px right of the cover', async ({ page }) => {
     await seed(page, { theme: 'dark', preferred: 'tidal' });
     await openResult(page, result({ artwork: '' }));

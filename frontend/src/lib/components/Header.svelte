@@ -8,7 +8,11 @@
   <div class="shell">
     <a class="brand" href="/">
       <span class="logo">
-        <span class="mark" aria-hidden="true">◐</span>
+        <!-- Not the character ◐: JetBrains Mono has none, so every system would draw its own. -->
+        <svg class="mark" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.75" />
+          <path d="M8 1.25a6.75 6.75 0 0 0 0 13.5Z" />
+        </svg>
         <span class="word">link<em>hop</em>.</span>
       </span>
     </a>
@@ -79,14 +83,18 @@
   }
   .logo {
     display: inline-flex;
-    align-items: baseline;
+    align-items: center;
     gap: 0.5rem;
   }
   .mark {
-    display: inline-block;
-    font-size: 1.05rem;
-    color: var(--accent-text);
-    transform: translateY(1px);
+    width: 16px;
+    height: 16px;
+    fill: var(--accent-text);
+  }
+  .mark circle {
+    fill: none;
+    stroke: var(--accent-text);
+    stroke-width: 1.5;
   }
   .word em {
     font-style: normal;
