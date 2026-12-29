@@ -76,8 +76,9 @@ export function result(
   };
 }
 
+const event = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+
 function stream(response: ConvertResponse): string {
-  const event = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
   const targets = Object.entries(response.targets);
   return [
     event('source', { source: response.source, pending: targets.map(([service]) => service) }),
@@ -87,7 +88,6 @@ function stream(response: ConvertResponse): string {
 }
 
 function playlistStream({ playlist, tracks }: PlaylistResponse): string {
-  const event = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
   return [
     event('meta', playlist),
     ...tracks.map((item) => event('track', { index: item.index, total: tracks.length, item })),

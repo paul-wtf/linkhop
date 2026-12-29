@@ -104,7 +104,8 @@
     .hero {
       flex-direction: row;
       align-items: center;
-      column-gap: 222px;
+      /* Record offset + record - cover + 32 px, as in ResultHero. */
+      column-gap: calc(150px + 260px - 220px + 32px);
       margin-top: 60px;
     }
     .cover {

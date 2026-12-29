@@ -103,8 +103,7 @@
   --text-soft: var(--subtext1);
   --placeholder: var(--subtext0);
 
-  /* The scene: a moon in the accent colour and four ridges on crust as on
-     paul.wtf, the front one being the ground. */
+  /* Darker towards the front, as on paul.wtf. */
   --sky: var(--crust);
   --ridge-1: #1c2030;
   --ridge-2: #181d29;

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import type {
   BatchConvertResponse,
   ConvertResponse,
@@ -84,12 +84,27 @@ const PLAYLIST: PlaylistResponse = {
   }))
 };
 
+const test = base.extend<{ noPageErrors: void }>({
+  noPageErrors: [
+    async ({ page }, use) => {
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await use();
+      expect(errors).toEqual([]);
+    },
+    { auto: true }
+  ]
+});
+
 test.use({ reducedMotion: 'reduce', serviceWorkers: 'block' });
 
 async function settle(page: Page) {
   await page.evaluate(async () => {
     await document.fonts.ready;
-    await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
+    const finite = document
+      .getAnimations()
+      .filter(({ effect }) => effect?.getComputedTiming().iterations !== Infinity);
+    await Promise.allSettled(finite.map((animation) => animation.finished));
   });
 }
 
@@ -138,6 +153,7 @@ const covers = (page: Page) => page.locator('.recent button');
 async function expectNoCard(locator: Locator) {
   await expect(locator).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(locator).toHaveCSS('box-shadow', 'none');
+  await expect(locator).toHaveCSS('padding', '0px');
 }
 
 async function expectTargets(root: Locator, count: number) {
