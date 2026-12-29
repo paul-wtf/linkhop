@@ -133,6 +133,22 @@ describe('ResultServices', () => {
     expect(getByRole('button', { name: 'UPC 0602465091174' })).toBeInTheDocument();
   });
 
+  it('says so when the clipboard write fails', async () => {
+    writeText.mockRejectedValue(new Error('denied'));
+    const { getByRole, findByRole } = render(ResultServices, { props: { result } });
+    await fireEvent.click(getByRole('button', { name: 'Alle Links kopieren' }));
+    expect(await findByRole('button', { name: 'Fehlgeschlagen' })).toBeInTheDocument();
+    await fireEvent.click(getByRole('button', { name: 'ISRC GBK3W2600417' }));
+    expect(
+      await findByRole('button', { name: 'ISRC GBK3W2600417 · Fehlgeschlagen' })
+    ).toBeInTheDocument();
+  });
+
+  it('splits the rows and the fold line into two even columns', () => {
+    const { container } = render(ResultServices, { props: { result } });
+    expect(container.querySelector<HTMLElement>('.list')!.style.getPropertyValue('--rows')).toBe('2');
+  });
+
   it('offers no identifier the source lacks', () => {
     const source = { ...result.source, isrc: null, upc: null };
     const { queryByRole } = render(ResultServices, { props: { result: { ...result, source } } });

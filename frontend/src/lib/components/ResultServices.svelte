@@ -59,11 +59,12 @@
   );
 
   const idFeedback = createCopyFeedback();
-  const { copied: idCopied } = idFeedback;
+  const { copied: idCopied, copyFailed: idFailed } = idFeedback;
   let copiedKind = $state<'isrc' | 'upc' | null>(null);
+  let idStatus = $derived($idFailed ? $t('failed') : $idCopied ? $t('copied') : '');
 
   const allFeedback = createCopyFeedback();
-  const { copied: allCopied } = allFeedback;
+  const { copied: allCopied, copyFailed: allFailed } = allFeedback;
 
   async function copyIdentifier(kind: 'isrc' | 'upc', value: string) {
     copiedKind = kind;
@@ -76,20 +77,22 @@
   });
 </script>
 
-<div class="columns">
-  {#each plan.rows as row, index (row.id)}
-    <ServiceRow
-      serviceId={row.id}
-      displayName={displayName(row.id)}
-      result={row.result}
-      isSource={row.isSource}
-      isPreferred={row.id === $preferredService}
-      {index}
-    />
-  {/each}
-  {#if fold}
-    <p class="fold" title={failures || undefined}>{fold}</p>
-  {/if}
+<div class="services">
+  <div class="list" style:--rows={Math.ceil((plan.rows.length + (fold ? 1 : 0)) / 2)}>
+    {#each plan.rows as row, index (row.id)}
+      <ServiceRow
+        serviceId={row.id}
+        displayName={displayName(row.id)}
+        result={row.result}
+        isSource={row.isSource}
+        isPreferred={row.id === $preferredService}
+        {index}
+      />
+    {/each}
+    {#if fold}
+      <p class="fold" title={failures || undefined}>{fold}</p>
+    {/if}
+  </div>
 </div>
 
 <div class="footer">
@@ -98,7 +101,7 @@
     class="copy-all"
     onclick={() => allFeedback.copy(formatLinksText(result, displayName))}
   >
-    {$allCopied ? $t('copied') : $t('copy_formatted')}
+    {$allFailed ? $t('failed') : $allCopied ? $t('copied') : $t('copy_formatted')}
   </button>
   {#if identifiers.length}
     <div class="identifiers">
@@ -110,7 +113,7 @@
           onclick={() => copyIdentifier(kind, value)}
         >
           {kind.toUpperCase()}
-          {value}{$idCopied && copiedKind === kind ? ` · ${$t('copied')}` : ''}
+          {value}{idStatus && copiedKind === kind ? ` · ${idStatus}` : ''}
         </button>
       {/each}
     </div>
@@ -118,17 +121,26 @@
 </div>
 
 <style>
-  /* Two columns from 2 × 320 px plus the gap, that is 680 px. */
-  .columns {
-    columns: 2 320px;
-    column-gap: 40px;
+  .services {
+    container-type: inline-size;
   }
-  .columns > :global(*) {
-    break-inside: avoid;
+  .list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    /* A row stretched to a taller neighbour would centre its content lower. */
+    align-items: start;
+  }
+  /* A fixed split instead of CSS columns, which rebalance and move rows when a menu opens. */
+  @container (min-width: 680px) {
+    .list {
+      grid-auto-flow: column;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(var(--rows), auto);
+      column-gap: 40px;
+    }
   }
   .fold {
     margin: 0;
-    /* Padding, not margin: a column break would drop a margin and leave the line off the row beside it. */
     padding-top: 14px;
     color: var(--text-muted);
     font-size: 0.84rem;
