@@ -85,9 +85,24 @@
   });
 </script>
 
-<div class="share">
+<div class={['share', { expanded: status === 'done' || status === 'error' }]}>
   {#if status === 'idle'}
-    <button type="button" class="primary" onclick={share}>{$t('share')}</button>
+    <button type="button" class="primary" onclick={share}>
+      <svg
+        class="icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M12 3v12M8 7l4-4 4 4" />
+        <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+      </svg>
+      {$t('share')}
+    </button>
   {:else if status === 'loading'}
     <button type="button" class="primary" disabled>
       <span class="spinner" aria-hidden="true"></span>
@@ -133,7 +148,9 @@
     gap: 0.5rem;
     align-items: center;
     flex-wrap: wrap;
-    margin-top: 1rem;
+  }
+  .expanded {
+    flex-basis: 100%;
   }
   /* Primär-Button-Rezept: Akzent-Bg, crust/base-Text, radius 10, Hover
      nur Farbe (brightness), kein Lift. */
@@ -141,16 +158,21 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    background: var(--accent-text);
-    color: var(--accent-contrast);
+    min-height: 48px;
+    background: var(--share-bg, var(--accent-text));
+    color: var(--share-fg, var(--accent-contrast));
     border: none;
     border-radius: var(--r-md);
-    padding: 0.55rem 1.2rem;
+    padding: 0 1.15rem;
     font: inherit;
     font-weight: 700;
-    font-size: 0.9rem;
+    font-size: 0.95rem;
     cursor: pointer;
     transition: filter var(--dur-fast) var(--ease-out);
+  }
+  .icon {
+    width: 16px;
+    height: 16px;
   }
   .primary:not(:disabled):hover { filter: brightness(1.12); }
   .primary:not(:disabled):active { filter: brightness(0.95); }
@@ -180,6 +202,7 @@
   }
   /* Sekundär-Button-Rezept: surface0, Hover surface1. */
   .ghost {
+    min-height: 44px;
     background: var(--surface0);
     border: 0;
     border-radius: var(--r-md);

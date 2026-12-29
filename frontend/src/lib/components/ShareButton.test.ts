@@ -67,8 +67,18 @@ describe('ShareButton', () => {
     spy.mockRestore();
   });
 
+  it('takes the full width for the error', async () => {
+    vi.spyOn(client, 'convert').mockRejectedValue(new ApiError('server_error', 500, 'boom'));
+    const { getByRole, findByText, container } = render(ShareButton, {
+      props: { sourceUrl: 'https://spotify.com/track/1' }
+    });
+    await fireEvent.click(getByRole('button', { name: /teilen/i }));
+    await findByText(/fehler beim erzeugen/i);
+    expect(container.querySelector('.share')).toHaveClass('expanded');
+  });
+
   describe('once the short link exists', () => {
-    async function shared() {
+    function mockShare() {
       vi.spyOn(client, 'convert').mockResolvedValue({
         source: {
           service: 'spotify', type: 'track', id: '1', url: 'https://spotify.com/track/1',
@@ -78,6 +88,10 @@ describe('ShareButton', () => {
         cache: { hit: false, ttl_seconds: 0 },
         share: { id: 'ab3x9k', url: 'https://example.com/c/ab3x9k' }
       });
+    }
+
+    async function shared() {
+      mockShare();
       const view = render(ShareButton, {
         props: { sourceUrl: 'https://spotify.com/track/1', title: 'Song' }
       });
@@ -85,6 +99,17 @@ describe('ShareButton', () => {
       await view.findByText('https://example.com/c/ab3x9k');
       return view;
     }
+
+    it('takes the full width once the link exists', async () => {
+      mockShare();
+      const { getByRole, findByText, container } = render(ShareButton, {
+        props: { sourceUrl: 'https://spotify.com/track/1' }
+      });
+      expect(container.querySelector('.share')).not.toHaveClass('expanded');
+      await fireEvent.click(getByRole('button', { name: /teilen/i }));
+      await findByText('https://example.com/c/ab3x9k');
+      expect(container.querySelector('.share')).toHaveClass('expanded');
+    });
 
     it('shows a QR code on request', async () => {
       const { getByRole, queryByRole } = await shared();
