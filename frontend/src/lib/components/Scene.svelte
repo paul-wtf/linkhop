@@ -28,8 +28,7 @@
 </div>
 
 <style>
-  /* Decoration goes below content by negative z-index, so nothing between it
-     and .scene may create a stacking context. */
+  /* Decoration sits at negative z-index: no stacking context between it and .scene. */
   .scene {
     isolation: isolate;
     display: flex;
@@ -52,15 +51,17 @@
     left: 0;
     z-index: -1;
     height: var(--ridge-h);
+    max-height: 100%;
     overflow: hidden;
     pointer-events: none;
   }
   .ridges {
     position: absolute;
+    bottom: 0;
     left: 50%;
     translate: -50% 0;
     width: max(100%, 900px);
-    height: 100%;
+    height: var(--ridge-h);
   }
   .r1 { fill: var(--ridge-1); }
   .r2 { fill: var(--ridge-2); }

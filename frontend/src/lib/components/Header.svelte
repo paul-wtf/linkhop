@@ -7,8 +7,10 @@
 <header class="hdr">
   <div class="shell">
     <a class="brand" href="/">
-      <span class="mark" aria-hidden="true">◐</span>
-      <span class="word">link<em>hop</em>.</span>
+      <span class="logo">
+        <span class="mark" aria-hidden="true">◐</span>
+        <span class="word">link<em>hop</em>.</span>
+      </span>
     </a>
     <div class="actions">
       <a class="setup-link" href="/setup">{$t('setup')}</a>
@@ -65,8 +67,8 @@
   }
   .brand {
     display: inline-flex;
-    align-items: baseline;
-    gap: 0.5rem;
+    align-items: center;
+    min-height: 44px;
     color: var(--text);
     text-decoration: none;
     font-family: var(--font-display);
@@ -74,6 +76,11 @@
     font-size: 1.15rem;
     line-height: 1;
     letter-spacing: -0.02em;
+  }
+  .logo {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.5rem;
   }
   .mark {
     display: inline-block;

@@ -108,6 +108,9 @@
   }
   .back {
     align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
     color: var(--text-soft);
     font-size: 0.85rem;
     text-decoration: none;
