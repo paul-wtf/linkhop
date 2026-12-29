@@ -200,7 +200,7 @@
     white-space: nowrap;
     max-width: 100%;
   }
-  /* Sekundär-Button-Rezept: surface0, Hover surface1. */
+  /* Sekundär-Button-Rezept: surface0, Hover unterstreicht. */
   .ghost {
     min-height: 44px;
     background: var(--surface0);
@@ -211,15 +211,12 @@
     font-size: 0.82rem;
     font-weight: 500;
     padding: 0.35rem 0.85rem;
+    text-underline-offset: 3px;
     cursor: pointer;
-    transition: background var(--dur-fast) var(--ease-out),
-                color var(--dur-fast) var(--ease-out);
   }
-  .ghost:hover {
-    background: var(--surface1);
-    color: var(--accent-text);
-  }
-  .ghost[aria-pressed='true'] { color: var(--accent-text); }
+  .ghost:hover { text-decoration: underline; }
+  /* A ring, not a tinted label: as text the tint is too faint on surface0 in the light theme. */
+  .ghost[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--accent-text); }
   /* Fixed light ground with dark modules in both themes: scanners read
      inverted codes unreliably. */
   .qr {

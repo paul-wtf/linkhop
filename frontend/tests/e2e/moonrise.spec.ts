@@ -267,6 +267,37 @@ for (const theme of ['dark', 'light'] as const) {
       await checkAndCapture(page, `phone-result-${theme}`);
     });
 
+    test('the finished short link stays readable', async ({ page }) => {
+      await seed(page, { theme, preferred: 'tidal' });
+      // Chromium on Linux has no share sheet, and without one there is no send button.
+      await page.addInitScript(() => {
+        navigator.share = async () => {};
+      });
+      await openResult(page);
+      await page.getByRole('button', { name: 'Teilen' }).click();
+      await expect(page.getByText('https://linkhop.example/c/abc123')).toBeVisible();
+      await settle(page);
+
+      const share = page.locator('.share');
+      const buttons = share.getByRole('button');
+      await expectTargets(share, 3);
+      await checkAndCapture(page, `phone-share-${theme}`);
+      await expectReadableOnHover(buttons, 3);
+      await expectSameSurfaceOnHover(buttons);
+
+      const qr = page.getByRole('button', { name: 'QR-Code' });
+      await expect(qr).toHaveCSS('box-shadow', 'none');
+      await qr.click();
+      await expect(qr).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('img', { name: /QR-Code für/ })).toBeVisible();
+      await page.getByRole('heading', { level: 1 }).hover();
+      await settle(page);
+      await expect(qr).toHaveCSS('box-shadow', /inset/);
+      expect((await pageSize(page)).width).toBeLessThanOrEqual(PHONE.width);
+      await checkAndCapture(page, `phone-share-qr-${theme}`);
+      await expectReadableOnHover(buttons, 3);
+    });
+
     test('start fits a phone screen', async ({ page }) => {
       await seed(page, { theme, preferred: 'tidal', history: HISTORY });
       await openStart(page);

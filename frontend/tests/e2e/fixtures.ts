@@ -124,6 +124,13 @@ export async function mockApi(
           return route.fulfill({ json: SERVICES });
         case '/api/v1/search':
           return route.fulfill({ json: opts.search ?? { results: [] } });
+        case '/api/v1/convert':
+          return route.fulfill({
+            json: {
+              ...(opts.convert ?? result()),
+              share: { id: 'abc123', url: 'https://linkhop.example/c/abc123' }
+            }
+          });
         case '/api/v1/convert/stream':
           return opts.convertError
             ? route.fulfill({
