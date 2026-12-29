@@ -1,5 +1,11 @@
 import type { Page } from '@playwright/test';
-import type { ConvertResponse, SearchResponse, ServicesResponse } from '#lib/api/types.ts';
+import type {
+  BatchConvertResponse,
+  ConvertResponse,
+  PlaylistResponse,
+  SearchResponse,
+  ServicesResponse
+} from '#lib/api/types.ts';
 import type { HistoryEntry } from '#lib/stores/history.ts';
 
 export const PHONE = { width: 390, height: 844 };
@@ -80,16 +86,33 @@ function stream(response: ConvertResponse): string {
   ].join('');
 }
 
+function playlistStream({ playlist, tracks }: PlaylistResponse): string {
+  const event = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+  return [
+    event('meta', playlist),
+    ...tracks.map((item) => event('track', { index: item.index, total: tracks.length, item })),
+    event('done', { playlist, tracks })
+  ].join('');
+}
+
 export async function mockApi(
   page: Page,
-  opts: { convert?: ConvertResponse; search?: SearchResponse; convertStatus?: number } = {}
+  opts: {
+    convert?: ConvertResponse;
+    search?: SearchResponse;
+    batch?: BatchConvertResponse;
+    playlist?: PlaylistResponse;
+    convertStatus?: number;
+  } = {}
 ): Promise<void> {
   const error = (code: string) => ({ error: { code, message: `mocked ${code}` } });
 
   await page.route(
     (url) => url.pathname.startsWith('/api/'),
     (route) => {
-      switch (new URL(route.request().url()).pathname) {
+      const path = new URL(route.request().url()).pathname;
+      if (path.startsWith('/api/v1/c/')) return route.fulfill({ json: opts.convert ?? result() });
+      switch (path) {
         case '/api/v1/services':
           return route.fulfill({ json: SERVICES });
         case '/api/v1/search':
@@ -101,6 +124,15 @@ export async function mockApi(
                 contentType: 'text/event-stream',
                 body: stream(opts.convert ?? result())
               });
+        case '/api/v1/convert/batch':
+          return route.fulfill({ json: opts.batch ?? { items: [], truncated: false } });
+        case '/api/v1/playlist/stream':
+          return opts.playlist
+            ? route.fulfill({
+                contentType: 'text/event-stream',
+                body: playlistStream(opts.playlist)
+              })
+            : route.fulfill({ status: 501, json: error('not_mocked') });
         default:
           return route.fulfill({ status: 501, json: error('not_mocked') });
       }

@@ -50,10 +50,6 @@
 
 <style>
   .results {
-    padding: 0.5rem;
-    background: var(--base);
-    border-radius: var(--r-xl);
-    box-shadow: var(--shadow-card);
     animation: results-in var(--dur) var(--ease-spring);
   }
   @keyframes results-in {
@@ -72,7 +68,10 @@
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    width: 100%;
+    /* The hover surface reaches into the gutter, so the cover keeps the column's edge. */
+    width: calc(100% + 1.3rem);
+    margin: 0 -0.65rem;
+    min-height: 44px;
     padding: 0.5rem 0.65rem;
     background: transparent;
     border: 0;
@@ -117,15 +116,16 @@
     font-size: 0.68rem;
     font-weight: 600;
     text-transform: lowercase;
-    color: var(--text-muted);
+    color: var(--text-soft);
     background: var(--surface0);
     border-radius: var(--r-xs);
     padding: 0.1rem 0.5rem;
   }
-  .item:hover .type { background: var(--surface1); }
+  .item:hover .artists { color: var(--text-soft); }
+  .item:hover .type { background: var(--mantle); }
   .empty {
     margin: 0;
-    padding: 0.75rem 0.65rem;
+    padding: 0.75rem 0;
     color: var(--text-muted);
   }
 </style>

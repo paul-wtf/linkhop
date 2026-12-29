@@ -54,22 +54,16 @@
 </section>
 
 <style>
-  /* Freie Card (base, radius 16, Schatten) — kein
-     transluzenter Rot-Tint als Hintergrund. Kritikalität kommt allein
-     über den linken Akzent-Strip und die rote Überschrift. */
+  /* No red tint behind it: the strip and the red heading carry the severity. */
   .panel {
     position: relative;
-    padding: 1.1rem 1.25rem 1.1rem 1.5rem;
-    background: var(--base);
-    border-radius: var(--r-lg);
-    box-shadow: var(--shadow-card);
-    overflow: hidden;
     animation: card-in var(--dur) var(--ease-spring);
   }
   .panel::before {
     content: '';
     position: absolute;
-    inset: 0 auto 0 0;
+    /* In the gutter, so the text keeps the column's edge. */
+    inset: 0 auto 0 -12px;
     width: 3px;
     background: var(--error);
   }
@@ -110,6 +104,7 @@
     font-size: 0.82rem;
   }
   .debug {
+    min-height: 44px;
     background: var(--surface0);
     border: 0;
     color: var(--text);

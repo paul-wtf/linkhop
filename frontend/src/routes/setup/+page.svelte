@@ -60,7 +60,8 @@
           Send any streaming URL to <code>/go/&lt;service&gt;</code> for an instant HTTP 302 redirect
           straight to your preferred service (falls back to the share card if unmatched):
         </p>
-        <pre><code>{shortcutUrl}</code></pre>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls sideways) -->
+        <pre tabindex="0"><code>{shortcutUrl}</code></pre>
         <button type="button" onclick={() => copy('sc', shortcutUrl)}>
           {copied === 'sc' ? $t('copied') : $t('copy')}
         </button>
@@ -86,7 +87,8 @@
 
       <div class="block">
         <h2>API / curl</h2>
-        <pre><code>{curlSnippet}</code></pre>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls sideways) -->
+        <pre tabindex="0"><code>{curlSnippet}</code></pre>
         <button type="button" onclick={() => copy('curl', curlSnippet)}>
           {copied === 'curl' ? $t('copied') : $t('copy')}
         </button>
@@ -99,7 +101,7 @@
   .blocks {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 2rem;
   }
   .top {
     display: flex;
@@ -121,12 +123,6 @@
     font-family: var(--font-display);
     font-size: 1.5rem;
     color: var(--text);
-  }
-  .block {
-    padding: 1.15rem 1.25rem;
-    background: var(--base);
-    border-radius: var(--r-xl);
-    box-shadow: var(--shadow-card);
   }
   h2 {
     margin: 0 0 0.45rem;
@@ -166,8 +162,10 @@
     flex-wrap: wrap;
   }
   .pill {
-    display: inline-block;
-    padding: 0.45rem 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 0.9rem;
     border-radius: var(--r-md);
     background: var(--accent-text);
     color: var(--accent-contrast);
@@ -176,6 +174,8 @@
     text-decoration: none;
   }
   button {
+    min-width: 44px;
+    min-height: 44px;
     border: 0;
     border-radius: var(--r-md);
     background: var(--surface0);

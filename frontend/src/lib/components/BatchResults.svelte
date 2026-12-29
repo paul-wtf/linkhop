@@ -102,15 +102,13 @@
     gap: 0.6rem;
   }
   .row {
+    min-height: 44px;
     background: var(--surface0);
     border-radius: var(--r-md);
     padding: 0.85rem 1rem;
     display: flex;
     flex-direction: column;
     gap: 0.65rem;
-  }
-  .row.is-error {
-    opacity: 0.8;
   }
   .meta {
     display: flex;
@@ -137,7 +135,7 @@
   }
   .artist {
     font-size: 0.82rem;
-    color: var(--text-muted);
+    color: var(--text-soft);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -148,15 +146,20 @@
     gap: 0.4rem;
   }
   .chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
     font-size: 0.78rem;
-    padding: 0.25rem 0.6rem;
+    padding: 0 0.75rem;
     border-radius: 999px;
-    background: var(--surface1);
+    background: var(--mantle);
     color: var(--text);
     text-decoration: none;
   }
   .chip:hover {
-    background: var(--surface2);
+    background: var(--base);
   }
   .chip.is-source {
     background: var(--accent-text);
@@ -174,7 +177,7 @@
     word-break: break-all;
   }
   .err-msg {
-    color: var(--red, #f38ba8);
+    color: var(--error);
     font-size: 0.8rem;
   }
 </style>

@@ -1,6 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import type { ConvertResponse } from '#lib/api/types.ts';
+import type {
+  BatchConvertResponse,
+  ConvertResponse,
+  PlaylistResponse,
+  SearchResponse
+} from '#lib/api/types.ts';
 import type { HistoryEntry } from '#lib/stores/history.ts';
 import { COVER, DESKTOP, PHONE, SERVICES, mockApi, result, seed } from './fixtures.ts';
 
@@ -20,6 +25,63 @@ const HISTORY: HistoryEntry[] = [
   coverUrl: COVER,
   timestamp: Date.UTC(2026, 11, 29) - i
 }));
+
+const SEARCH: SearchResponse = {
+  results: (['track', 'album', 'artist'] as const).map((type, i) => ({
+    type,
+    service: 'deezer',
+    url: `https://www.deezer.com/${type}/${2000 + i}`,
+    title: type === 'artist' ? 'Pale Arcade' : `Nightcall ${i + 1}`,
+    artists: ['Pale Arcade'],
+    artwork: COVER
+  }))
+};
+
+const LONG_TITLE = 'The Night Bus That Never Quite Arrives at the Last Stop (Extended Version)';
+
+const BATCH: BatchConvertResponse = {
+  items: [
+    { url: 'https://open.spotify.com/track/1', status: 'ok', result: result() },
+    {
+      url: 'https://open.spotify.com/track/2',
+      status: 'ok',
+      result: result({ title: LONG_TITLE, url: 'https://open.spotify.com/track/2' })
+    },
+    {
+      url: `https://open.spotify.com/track/${'x'.repeat(80)}`,
+      status: 'error',
+      error: { code: 'not_found', message: 'source not found' }
+    }
+  ],
+  truncated: true
+};
+
+const PLAYLIST_URL = 'https://www.deezer.com/playlist/908622995';
+
+const PLAYLIST: PlaylistResponse = {
+  playlist: {
+    id: '908622995',
+    service: 'deezer',
+    url: PLAYLIST_URL,
+    title: 'Last Buses',
+    owner: 'Odile Marr',
+    artwork: COVER,
+    total_tracks: 40,
+    limit: 3,
+    truncated: true
+  },
+  tracks: ['Night Bus 61', LONG_TITLE, 'Tin Roof'].map((title, index) => ({
+    // From ten on, because axe does not judge the contrast of a single character.
+    index: index + 9,
+    title,
+    artists: ['Pale Arcade'],
+    artwork: '',
+    url: `https://www.deezer.com/track/${3000 + index}`,
+    ...(index < 2
+      ? { status: 'ok', result: result({ title }) }
+      : { status: 'error', error: { code: 'not_found', message: 'source not found' } })
+  }))
+};
 
 test.use({ reducedMotion: 'reduce', serviceWorkers: 'block' });
 
@@ -64,6 +126,22 @@ const pageSize = (page: Page) =>
   }));
 
 const covers = (page: Page) => page.locator('.recent button');
+
+async function expectNoCard(locator: Locator) {
+  await expect(locator).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(locator).toHaveCSS('box-shadow', 'none');
+}
+
+async function expectTargets(root: Locator, count: number) {
+  const controls = await root.locator('a, button, select').evaluateAll((found) =>
+    found.map((control) => {
+      const { width, height } = control.getBoundingClientRect();
+      return { name: control.textContent?.trim(), width, height };
+    })
+  );
+  expect(controls).toHaveLength(count);
+  expect(controls.filter(({ width, height }) => width < 44 || height < 44)).toEqual([]);
+}
 
 async function checkAndCapture(page: Page, name: string) {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
@@ -120,6 +198,99 @@ for (const theme of ['dark', 'light'] as const) {
       expect((await pageSize(page)).width).toBeLessThanOrEqual(PHONE.width);
 
       await checkAndCapture(page, `phone-start-${theme}`);
+    });
+
+    test('search results sit on the ground', async ({ page }) => {
+      await seed(page, { theme });
+      await mockApi(page, { search: SEARCH });
+      await page.goto('/?q=nightcall');
+      const items = page.locator('.results button');
+      await expect(items).toHaveCount(3);
+      await settle(page);
+
+      await expectNoCard(page.locator('section.results'));
+      await expectTargets(page.locator('.results'), 3);
+      const column = await box(page.locator('.input-wrap'));
+      expect((await box(page.locator('.results .thumb').first())).x).toBeCloseTo(column.x, 1);
+      await checkAndCapture(page, `phone-search-${theme}`);
+
+      await items.first().hover();
+      await settle(page);
+      await checkAndCapture(page, `phone-search-hover-${theme}`);
+    });
+
+    test('an error sits on the ground', async ({ page }) => {
+      await seed(page, { theme });
+      await mockApi(page, { convertStatus: 400 });
+      await page.goto('/?url=https://not-a-music-service.example/xyz');
+      const alert = page.getByRole('alert');
+      await expect(alert).toBeVisible();
+      await settle(page);
+
+      await expect(page.locator('.ground').getByRole('alert')).toHaveCount(1);
+      await expectNoCard(alert);
+      await expectTargets(alert, 1);
+      await checkAndCapture(page, `phone-error-${theme}`);
+    });
+
+    test('setup blocks sit on the ground', async ({ page }) => {
+      await seed(page, { theme });
+      await mockApi(page);
+      await page.goto('/setup');
+      await expect(page.locator('.sky').getByRole('heading', { level: 1 })).toBeVisible();
+      await settle(page);
+
+      const blocks = await page.locator('.block').all();
+      expect(blocks.length).toBeGreaterThan(0);
+      for (const block of blocks) await expectNoCard(block);
+      await expectTargets(page.locator('.scene'), 5);
+      await checkAndCapture(page, `phone-setup-${theme}`);
+    });
+
+    test('batch results sit on the ground', async ({ page }) => {
+      await seed(page, { theme });
+      await mockApi(page, { batch: BATCH });
+      await page.goto(`/?url=${encodeURIComponent(BATCH.items.map(({ url }) => url).join(' '))}`);
+      // Chip names arrive with /services, which can answer after the batch.
+      await expect(page.locator('.batch').getByRole('link', { name: 'Tidal' })).toHaveCount(2);
+      await settle(page);
+
+      await expectNoCard(page.locator('section.batch'));
+      await expectTargets(page.locator('.batch'), 12);
+      expect((await pageSize(page)).width).toBeLessThanOrEqual(PHONE.width);
+      await checkAndCapture(page, `phone-batch-${theme}`);
+    });
+
+    test('a playlist sits on the ground', async ({ page }) => {
+      await seed(page, { theme });
+      await mockApi(page, { playlist: PLAYLIST });
+      await page.goto(`/?url=${encodeURIComponent(PLAYLIST_URL)}`);
+      await expect(page.locator('.playlist').getByRole('link', { name: 'Tidal' })).toHaveCount(2);
+      await settle(page);
+
+      for (const part of ['section.playlist', '.pl-head', '.export-bar']) {
+        await expectNoCard(page.locator(part));
+      }
+      // The title, the export select with its three buttons and twelve chips.
+      await expectTargets(page.locator('.playlist'), 17);
+      expect((await pageSize(page)).width).toBeLessThanOrEqual(PHONE.width);
+      await checkAndCapture(page, `phone-playlist-${theme}`);
+    });
+
+    test('the auto-open countdown can be cancelled with a thumb', async ({ page }) => {
+      await seed(page, { theme, preferred: 'tidal' });
+      await page.addInitScript(() => localStorage.setItem('linkhop:auto-open', '1'));
+      await mockApi(page);
+      // 204 keeps the page where it is when the countdown runs out.
+      await page.route('https://tidal.com/**', (route) => route.fulfill({ status: 204 }));
+      await page.goto('/c/abc123');
+      const countdown = page.locator('.auto-open');
+      await expect(countdown).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('style', /--tint/);
+      await settle(page);
+
+      await expectTargets(countdown, 1);
+      await checkAndCapture(page, `phone-shared-${theme}`);
     });
   });
 
