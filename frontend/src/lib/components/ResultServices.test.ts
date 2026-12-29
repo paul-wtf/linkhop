@@ -133,6 +133,15 @@ describe('ResultServices', () => {
     expect(getByRole('button', { name: 'UPC 0602465091174' })).toBeInTheDocument();
   });
 
+  it('shows no status on an identifier whose copy is still pending', async () => {
+    const { getByRole, findByRole } = render(ResultServices, { props: { result } });
+    await fireEvent.click(getByRole('button', { name: 'ISRC GBK3W2600417' }));
+    await findByRole('button', { name: 'ISRC GBK3W2600417 · Kopiert' });
+    writeText.mockReturnValue(new Promise(() => {}));
+    await fireEvent.click(getByRole('button', { name: /^UPC/ }));
+    expect(getByRole('button', { name: /^UPC/ })).toHaveTextContent(/^UPC 0602465091174$/);
+  });
+
   it('says so when the clipboard write fails', async () => {
     writeText.mockRejectedValue(new Error('denied'));
     const { getByRole, findByRole } = render(ResultServices, { props: { result } });
@@ -145,7 +154,11 @@ describe('ResultServices', () => {
   });
 
   it('splits the rows and the fold line into two even columns', () => {
-    const { container } = render(ResultServices, { props: { result } });
+    const { spotify, bandcamp } = result.targets;
+    const { container } = render(ResultServices, {
+      props: { result: { ...result, targets: { spotify, bandcamp } } }
+    });
+    expect(rowIds(container)).toHaveLength(2);
     expect(container.querySelector<HTMLElement>('.list')!.style.getPropertyValue('--rows')).toBe('2');
   });
 

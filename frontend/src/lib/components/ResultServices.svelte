@@ -58,21 +58,20 @@
     })
   );
 
-  const idFeedback = createCopyFeedback();
-  const { copied: idCopied, copyFailed: idFailed } = idFeedback;
-  let copiedKind = $state<'isrc' | 'upc' | null>(null);
-  let idStatus = $derived($idFailed ? $t('failed') : $idCopied ? $t('copied') : '');
+  const idFeedback = { isrc: createCopyFeedback(), upc: createCopyFeedback() };
+  const { copied: isrcCopied, copyFailed: isrcFailed } = idFeedback.isrc;
+  const { copied: upcCopied, copyFailed: upcFailed } = idFeedback.upc;
+  let idStatus = $derived({
+    isrc: $isrcFailed ? $t('failed') : $isrcCopied ? $t('copied') : '',
+    upc: $upcFailed ? $t('failed') : $upcCopied ? $t('copied') : ''
+  });
 
   const allFeedback = createCopyFeedback();
   const { copied: allCopied, copyFailed: allFailed } = allFeedback;
 
-  async function copyIdentifier(kind: 'isrc' | 'upc', value: string) {
-    copiedKind = kind;
-    await idFeedback.copy(value);
-  }
-
   onDestroy(() => {
-    idFeedback.destroy();
+    idFeedback.isrc.destroy();
+    idFeedback.upc.destroy();
     allFeedback.destroy();
   });
 </script>
@@ -110,10 +109,10 @@
           type="button"
           class="identifier"
           title={$t(`copy_${kind}`)}
-          onclick={() => copyIdentifier(kind, value)}
+          onclick={() => idFeedback[kind].copy(value)}
         >
           {kind.toUpperCase()}
-          {value}{idStatus && copiedKind === kind ? ` · ${idStatus}` : ''}
+          {value}{idStatus[kind] ? ` · ${idStatus[kind]}` : ''}
         </button>
       {/each}
     </div>

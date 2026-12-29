@@ -97,6 +97,7 @@ describe('ServiceRow', () => {
     await fireEvent.click(getByRole('menuitemradio', { name: /Nightcall \(Edit\)/ }));
 
     expect(queryByRole('menu')).toBeNull();
+    expect(toggle).toHaveFocus();
     expect(getByRole('link')).toHaveAttribute('href', 'https://tidal/track/10');
     await fireEvent.click(getByRole('button', { name: 'Tidal-Link kopieren' }));
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://tidal/track/10');
@@ -110,6 +111,39 @@ describe('ServiceRow', () => {
     await fireEvent.click(getAllByRole('menuitemradio')[1]);
     await rerender({ result: { ...low } });
     expect(getByRole('link')).toHaveAttribute('href', 'https://tidal/track/10');
+  });
+
+  it('keeps a picked match when the alternatives change their order', async () => {
+    const { getByRole, getAllByRole, rerender } = render(ServiceRow, {
+      props: { ...props, result: low }
+    });
+    await fireEvent.click(getByRole('button', { name: '2 weitere' }));
+    await fireEvent.click(getAllByRole('menuitemradio')[1]);
+    await rerender({ result: { ...low, alternatives: low.alternatives.toReversed() } });
+    expect(getByRole('link')).toHaveAttribute('href', 'https://tidal/track/10');
+  });
+
+  it('falls back to the first match when the picked one is gone', async () => {
+    const { getByRole, getAllByRole, rerender } = render(ServiceRow, {
+      props: { ...props, result: low }
+    });
+    await fireEvent.click(getByRole('button', { name: '2 weitere' }));
+    await fireEvent.click(getAllByRole('menuitemradio')[1]);
+    await rerender({ result: { ...low, alternatives: [low.alternatives[1]] } });
+    expect(getByRole('link')).toHaveAttribute('href', 'https://tidal/track/9');
+  });
+
+  it('forgets the pick and closes the menu for a new result', async () => {
+    const { getByRole, getAllByRole, queryByRole, rerender } = render(ServiceRow, {
+      props: { ...props, result: low }
+    });
+    const toggle = getByRole('button', { name: '2 weitere' });
+    await fireEvent.click(toggle);
+    await fireEvent.click(getAllByRole('menuitemradio')[1]);
+    await fireEvent.click(toggle);
+    await rerender({ result: { ...low, url: 'https://tidal/track/12' } });
+    expect(queryByRole('menu')).toBeNull();
+    expect(getByRole('link')).toHaveAttribute('href', 'https://tidal/track/12');
   });
 
   it('offers no other matches without alternatives', () => {

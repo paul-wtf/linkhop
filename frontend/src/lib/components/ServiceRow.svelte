@@ -24,17 +24,24 @@
     index = 0
   }: Props = $props();
 
-  let pickedIndex = $state(0);
+  let pickedUrl: string | null = $state(null);
   let menuOpen = $state(false);
+  let toggle: HTMLButtonElement | undefined = $state();
 
   // The URL, not the object: a stream repeats the same answer as a new object, which must keep a pick.
   let matchUrl = $derived(result?.url);
 
   $effect(() => {
     void matchUrl;
-    pickedIndex = 0;
+    pickedUrl = null;
     menuOpen = false;
   });
+
+  function pick(url: string | null | undefined) {
+    pickedUrl = url ?? null;
+    menuOpen = false;
+    toggle?.focus();
+  }
 
   let candidates = $derived.by(() => {
     if (!result) return [];
@@ -42,7 +49,9 @@
     return [result, ...alts];
   });
 
-  let activeResult = $derived(candidates[pickedIndex] ?? result);
+  let activeResult = $derived(
+    (pickedUrl && candidates.find(({ url }) => url === pickedUrl)) || result
+  );
 
   let matched = $derived(
     activeResult?.status !== 'ok_low'
@@ -102,6 +111,7 @@
     <button
       type="button"
       class="more"
+      bind:this={toggle}
       aria-expanded={menuOpen}
       onclick={() => (menuOpen = !menuOpen)}
     >
@@ -119,12 +129,9 @@
         <button
           type="button"
           role="menuitemradio"
-          aria-checked={ci === pickedIndex}
-          class={{ selected: ci === pickedIndex }}
-          onclick={() => {
-            pickedIndex = ci;
-            menuOpen = false;
-          }}
+          aria-checked={cand === activeResult}
+          class={{ selected: cand === activeResult }}
+          onclick={() => pick(cand.url)}
         >
           <span class="alt-title">
             {[cand.title, cand.artists?.join(', ')].filter(Boolean).join(' · ') || cand.url}
