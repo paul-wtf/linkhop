@@ -186,7 +186,7 @@
     cursor: pointer;
   }
   button:hover {
-    background: var(--surface1);
+    background: var(--mantle);
     color: var(--accent-text);
   }
 </style>

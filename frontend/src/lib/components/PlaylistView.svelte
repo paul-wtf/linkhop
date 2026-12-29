@@ -195,7 +195,7 @@
     cursor: pointer;
   }
   .export-bar button:hover {
-    background: var(--surface1);
+    background: var(--mantle);
   }
   .tracks {
     list-style: none;

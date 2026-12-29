@@ -6,6 +6,7 @@ import type {
   PlaylistResponse,
   SearchResponse
 } from '#lib/api/types.ts';
+import { contrastRatio, type Rgb } from '#lib/coverColor.ts';
 import type { HistoryEntry } from '#lib/stores/history.ts';
 import { COVER, DESKTOP, PHONE, SERVICES, mockApi, result, seed } from './fixtures.ts';
 
@@ -143,6 +144,29 @@ async function expectTargets(root: Locator, count: number) {
   expect(controls.filter(({ width, height }) => width < 44 || height < 44)).toEqual([]);
 }
 
+// axe only judges the state it finds, so each button is hovered and measured.
+async function expectReadableOnHover(buttons: Locator, count: number) {
+  await expect(buttons).toHaveCount(count);
+  for (const button of await buttons.all()) {
+    await button.hover();
+    await settle(button.page());
+    const [text, surface] = await button.evaluate((el) => {
+      const { color, backgroundColor } = getComputedStyle(el);
+      return [color, backgroundColor];
+    });
+    expect(contrastRatio(rgb(text), rgb(surface)), `${text} on ${surface}`).toBeGreaterThanOrEqual(
+      4.5
+    );
+  }
+}
+
+function rgb(css: string): Rgb {
+  // A see-through colour would be measured as if it were solid.
+  expect(css).toMatch(/^rgb\(/);
+  const [r, g, b] = css.match(/\d+/g)!.map(Number);
+  return { r, g, b };
+}
+
 async function checkAndCapture(page: Page, name: string) {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   const blocking = violations.filter(({ impact }) => impact === 'critical' || impact === 'serious');
@@ -231,6 +255,7 @@ for (const theme of ['dark', 'light'] as const) {
       await expectNoCard(alert);
       await expectTargets(alert, 1);
       await checkAndCapture(page, `phone-error-${theme}`);
+      await expectReadableOnHover(alert.getByRole('button'), 1);
     });
 
     test('setup blocks sit on the ground', async ({ page }) => {
@@ -245,6 +270,7 @@ for (const theme of ['dark', 'light'] as const) {
       for (const block of blocks) await expectNoCard(block);
       await expectTargets(page.locator('.scene'), 5);
       await checkAndCapture(page, `phone-setup-${theme}`);
+      await expectReadableOnHover(page.locator('.block button'), 3);
     });
 
     test('batch results sit on the ground', async ({ page }) => {
@@ -275,6 +301,7 @@ for (const theme of ['dark', 'light'] as const) {
       await expectTargets(page.locator('.playlist'), 17);
       expect((await pageSize(page)).width).toBeLessThanOrEqual(PHONE.width);
       await checkAndCapture(page, `phone-playlist-${theme}`);
+      await expectReadableOnHover(page.locator('.export-bar button'), 3);
     });
 
     test('the auto-open countdown can be cancelled with a thumb', async ({ page }) => {

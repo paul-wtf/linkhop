@@ -116,7 +116,7 @@
     transition: background var(--dur-fast) var(--ease-out);
   }
   .debug:hover {
-    background: var(--surface1);
+    background: var(--mantle);
   }
 
   @media (prefers-reduced-motion: reduce) {
