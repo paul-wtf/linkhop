@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { t } from '#lib/i18n.ts';
   import { preferredService } from '#lib/stores/preferences.ts';
+  import Scene from '#lib/components/Scene.svelte';
 
   let origin = $state('https://linkhop.paul.wtf');
   let copied = $state<string | null>(null);
@@ -32,67 +33,75 @@
   }
 </script>
 
-<section class="setup">
-  <div class="top">
-    <a class="back" href="/">{$t('back_home')}</a>
-    <h1>{$t('setup_title')}</h1>
-  </div>
-
-  <div class="block">
-    <h2>Bookmarklet</h2>
-    <p>Drag this button into your bookmarks bar to convert the current tab in one click:</p>
-    <div class="row">
-      <a class="pill" href={bookmarklet}>Open in linkhop</a>
-      <button type="button" onclick={() => copy('bm', bookmarklet)}>
-        {copied === 'bm' ? $t('copied') : $t('copy')}
-      </button>
+<Scene>
+  {#snippet sky()}
+    <div class="top">
+      <a class="back" href="/">{$t('back_home')}</a>
+      <h1>{$t('setup_title')}</h1>
     </div>
-  </div>
+  {/snippet}
 
-  <div class="block">
-    <h2>iOS Shortcut / Raycast</h2>
-    <p>
-      Send any streaming URL to <code>/go/&lt;service&gt;</code> for an instant HTTP 302 redirect
-      straight to your preferred service (falls back to the share card if unmatched):
-    </p>
-    <pre><code>{shortcutUrl}</code></pre>
-    <button type="button" onclick={() => copy('sc', shortcutUrl)}>
-      {copied === 'sc' ? $t('copied') : $t('copy')}
-    </button>
-  </div>
+  {#snippet ground()}
+    <div class="blocks">
+      <div class="block">
+        <h2>Bookmarklet</h2>
+        <p>Drag this button into your bookmarks bar to convert the current tab in one click:</p>
+        <div class="row">
+          <a class="pill" href={bookmarklet}>Open in linkhop</a>
+          <button type="button" onclick={() => copy('bm', bookmarklet)}>
+            {copied === 'bm' ? $t('copied') : $t('copy')}
+          </button>
+        </div>
+      </div>
 
-  <div class="block">
-    <h2>Discord</h2>
-    <p>
-      Use <code>/linkhop &lt;url or search query&gt;</code> in any server or DM, or right-click a
-      message and pick <strong>Apps → linkhop</strong>. Replies include direct service buttons and
-      a share link.
-    </p>
-  </div>
+      <div class="block">
+        <h2>iOS Shortcut / Raycast</h2>
+        <p>
+          Send any streaming URL to <code>/go/&lt;service&gt;</code> for an instant HTTP 302 redirect
+          straight to your preferred service (falls back to the share card if unmatched):
+        </p>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls sideways) -->
+        <pre tabindex="0"><code>{shortcutUrl}</code></pre>
+        <button type="button" onclick={() => copy('sc', shortcutUrl)}>
+          {copied === 'sc' ? $t('copied') : $t('copy')}
+        </button>
+      </div>
 
-  <div class="block">
-    <h2>Browser OpenSearch</h2>
-    <p>
-      Add <code>{origin}/?q=%s</code> as a custom search engine in your browser (autodiscovered via
-      <code>/opensearch.xml</code>) to paste URLs, ISRCs, UPCs, or text searches straight from the
-      address bar.
-    </p>
-  </div>
+      <div class="block">
+        <h2>Discord</h2>
+        <p>
+          Use <code>/linkhop &lt;url or search query&gt;</code> in any server or DM, or right-click a
+          message and pick <strong>Apps → linkhop</strong>. Replies include direct service buttons and
+          a share link.
+        </p>
+      </div>
 
-  <div class="block">
-    <h2>API / curl</h2>
-    <pre><code>{curlSnippet}</code></pre>
-    <button type="button" onclick={() => copy('curl', curlSnippet)}>
-      {copied === 'curl' ? $t('copied') : $t('copy')}
-    </button>
-  </div>
-</section>
+      <div class="block">
+        <h2>Browser OpenSearch</h2>
+        <p>
+          Add <code>{origin}/?q=%s</code> as a custom search engine in your browser (autodiscovered via
+          <code>/opensearch.xml</code>) to paste URLs, ISRCs, UPCs, or text searches straight from the
+          address bar.
+        </p>
+      </div>
+
+      <div class="block">
+        <h2>API / curl</h2>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls sideways) -->
+        <pre tabindex="0"><code>{curlSnippet}</code></pre>
+        <button type="button" onclick={() => copy('curl', curlSnippet)}>
+          {copied === 'curl' ? $t('copied') : $t('copy')}
+        </button>
+      </div>
+    </div>
+  {/snippet}
+</Scene>
 
 <style>
-  .setup {
+  .blocks {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 2rem;
   }
   .top {
     display: flex;
@@ -101,7 +110,10 @@
   }
   .back {
     align-self: flex-start;
-    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--text-soft);
     font-size: 0.85rem;
     text-decoration: none;
   }
@@ -111,12 +123,6 @@
     font-family: var(--font-display);
     font-size: 1.5rem;
     color: var(--text);
-  }
-  .block {
-    padding: 1.15rem 1.25rem;
-    background: var(--base);
-    border-radius: var(--r-xl);
-    box-shadow: var(--shadow-card);
   }
   h2 {
     margin: 0 0 0.45rem;
@@ -156,8 +162,10 @@
     flex-wrap: wrap;
   }
   .pill {
-    display: inline-block;
-    padding: 0.45rem 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 0.9rem;
     border-radius: var(--r-md);
     background: var(--accent-text);
     color: var(--accent-contrast);
@@ -166,6 +174,8 @@
     text-decoration: none;
   }
   button {
+    min-width: 44px;
+    min-height: 44px;
     border: 0;
     border-radius: var(--r-md);
     background: var(--surface0);
@@ -176,7 +186,7 @@
     cursor: pointer;
   }
   button:hover {
-    background: var(--surface1);
-    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 </style>

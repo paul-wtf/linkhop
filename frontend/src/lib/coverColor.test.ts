@@ -39,18 +39,16 @@ describe('dominantHue', () => {
 });
 
 describe('accentFor', () => {
-  const crust = { r: 0x11, g: 0x11, b: 0x1b };
-  const base = { r: 0xef, g: 0xf1, b: 0xf5 };
-  const hues = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
-
-  it.each(hues)('keeps dark text readable on hue %i in the dark theme', (h) => {
-    const accent = accentFor({ h, s: 0.9 }, 'dark');
-    expect(contrastRatio(hslToRgb(accent), crust)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it.each(hues)('keeps light text readable on hue %i in the light theme', (h) => {
-    const accent = accentFor({ h, s: 0.9 }, 'light');
-    expect(contrastRatio(hslToRgb(accent), base)).toBeGreaterThanOrEqual(4.5);
+  it.each(['dark', 'light'] as const)('is readable as text and under a label in the %s theme', (theme) => {
+    const surface = theme === 'dark' ? { r: 0x18, g: 0x18, b: 0x25 } : { r: 0xdc, g: 0xe0, b: 0xe8 };
+    const label = theme === 'dark' ? { r: 0x11, g: 0x11, b: 0x1b } : { r: 0xef, g: 0xf1, b: 0xf5 };
+    for (let h = 0; h < 360; h += 15) {
+      for (const s of [0.3, 0.6, 1]) {
+        const rgb = hslToRgb(accentFor({ h, s }, theme));
+        expect(contrastRatio(rgb, surface), `text, h ${h}, s ${s}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(rgb, label), `label, h ${h}, s ${s}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it('keeps the hue of the cover', () => {

@@ -1,15 +1,22 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
   import { page, type ReadonlyURLSearchParams } from '$app/state';
   import InputBar from '#lib/components/InputBar.svelte';
   import HistoryDropdown from '#lib/components/HistoryDropdown.svelte';
-  import ResultCard from '#lib/components/ResultCard.svelte';
+  import ResultHero from '#lib/components/ResultHero.svelte';
+  import ResultServices from '#lib/components/ResultServices.svelte';
   import BatchResults from '#lib/components/BatchResults.svelte';
   import PlaylistView from '#lib/components/PlaylistView.svelte';
   import Skeleton from '#lib/components/Skeleton.svelte';
   import ErrorPanel from '#lib/components/ErrorPanel.svelte';
   import SearchResults from '#lib/components/SearchResults.svelte';
   import ShareButton from '#lib/components/ShareButton.svelte';
+  import Scene from '#lib/components/Scene.svelte';
+  import StartHeadline from '#lib/components/StartHeadline.svelte';
+  import ServiceStrip from '#lib/components/ServiceStrip.svelte';
+  import RecentCovers from '#lib/components/RecentCovers.svelte';
+  import { t } from '#lib/i18n.ts';
   import { convertBatch, convertPlaylistStream, convertStream, search } from '#lib/api/client.ts';
   import { ApiError } from '#lib/api/types.ts';
   import { addHistory } from '#lib/stores/history.ts';
@@ -37,6 +44,24 @@
   let pending: string[] = $state([]);
   let complete = $state(false);
   let currentController: AbortController | null = null;
+
+  type View = 'loading' | 'error' | 'playlist' | 'batch' | 'search' | 'result' | 'start';
+
+  let view = $derived.by((): View => {
+    if (loading && !result && !playlistMeta) return 'loading';
+    if (error) return 'error';
+    if (playlistMeta) return 'playlist';
+    if (batchResult) return 'batch';
+    if (matches) return 'search';
+    if (result) return 'result';
+    return 'start';
+  });
+
+  let variant = $derived<'start' | 'result' | 'plain'>(
+    view === 'result' || view === 'loading' ? 'result' : view === 'start' ? 'start' : 'plain'
+  );
+
+  let setupHint = $derived($t('start_setup_hint', { setup: '|' }).split('|'));
 
   function resetViews() {
     error = null;
@@ -193,6 +218,7 @@
       dropdownOpen = false;
       runConvert(detail.url);
       await tick();
+      scrollTo(0, 0);
     });
   }
 
@@ -204,69 +230,113 @@
     }
   }
 
-  function sharedLink(params: ReadonlyURLSearchParams): string | null {
-    return params.get('url') || (params.get('text')?.match(/https?:\/\/\S+/)?.[0] ?? null);
+  function requested(params: ReadonlyURLSearchParams): string | undefined {
+    return (
+      params.get('url') ||
+      params.get('text')?.match(/https?:\/\/\S+/)?.[0] ||
+      params.get('q')?.trim()
+    );
   }
 
   $effect(() => {
-    const params = page.url.searchParams;
-    const link = sharedLink(params);
-    const query = params.get('q')?.trim();
-    if (link) untrack(() => handleSubmit(link));
-    else if (query) untrack(() => handleSubmit(query));
+    const request = requested(page.url.searchParams);
+    if (request) untrack(() => handleSubmit(request));
+  });
+
+  // Not in the effect: the logo on `/` navigates to the address the page already has.
+  afterNavigate(() => {
+    if (requested(page.url.searchParams)) return;
+    currentController?.abort();
+    currentController = null;
+    loading = false;
+    resetViews();
+    inputValue = '';
   });
 </script>
 
-<div class="home">
-  <div class="input-wrap" onfocusout={onWrapFocusOut}>
-    <InputBar
-      bind:value={inputValue}
-      disabled={loading}
-      onsubmit={(detail) => handleSubmit(detail.url)}
-      onfocus={() => (dropdownOpen = true)}
-    />
-    <HistoryDropdown
-      open={dropdownOpen}
-      onselect={pick}
-      onclose={() => (dropdownOpen = false)}
-    />
-  </div>
+<Scene {variant}>
+  {#snippet sky()}
+    {#if view === 'start'}
+      <StartHeadline />
+    {/if}
+    <div class="input-wrap" onfocusout={onWrapFocusOut}>
+      <InputBar
+        bind:value={inputValue}
+        disabled={loading}
+        onsubmit={(detail) => handleSubmit(detail.url)}
+        onfocus={() => (dropdownOpen = true)}
+      />
+      <HistoryDropdown
+        open={dropdownOpen}
+        onselect={pick}
+        onclose={() => (dropdownOpen = false)}
+      />
+    </div>
+    {#if view === 'start'}
+      <div class="strip-slot">
+        <ServiceStrip />
+      </div>
+    {:else if view === 'loading'}
+      <Skeleton part="sky" />
+    {:else if view === 'result' && result}
+      <ResultHero {result}>
+        {#snippet share(res)}
+          {#if complete}
+            <ShareButton sourceUrl={res.source.url} title={res.source.title} />
+          {/if}
+        {/snippet}
+      </ResultHero>
+    {/if}
+  {/snippet}
 
-  {#if loading && !result && !playlistMeta}
-    <Skeleton />
-  {:else if error}
-    {#key error}
-      <ErrorPanel {error} />
-    {/key}
-  {:else if playlistMeta}
-    <PlaylistView
-      meta={playlistMeta}
-      tracks={playlistTracks}
-      streaming={playlistStreaming}
-      totalExpected={playlistExpected}
-    />
-  {:else if batchResult}
-    <BatchResults batch={batchResult} />
-  {:else if matches}
-    <SearchResults results={matches} onselect={pick} />
-  {:else if result}
-    <ResultCard {result} {pending}>
-      {#snippet share(res)}
-        {#if complete}
-          <ShareButton sourceUrl={res.source.url} title={res.source.title} />
-        {/if}
-      {/snippet}
-    </ResultCard>
-  {/if}
-</div>
+  {#snippet ground()}
+    {#if view === 'start'}
+      <RecentCovers onselect={pick} />
+      <p class="setup-hint">{setupHint[0]}<a href="/setup">{$t('setup')}</a>{setupHint[1]}</p>
+    {:else if view === 'loading'}
+      <Skeleton part="ground" />
+    {:else if view === 'error' && error}
+      {#key error}
+        <ErrorPanel {error} />
+      {/key}
+    {:else if view === 'playlist' && playlistMeta}
+      <PlaylistView
+        meta={playlistMeta}
+        tracks={playlistTracks}
+        streaming={playlistStreaming}
+        totalExpected={playlistExpected}
+      />
+    {:else if view === 'batch' && batchResult}
+      <BatchResults batch={batchResult} />
+    {:else if view === 'search' && matches}
+      <SearchResults results={matches} onselect={pick} />
+    {:else if view === 'result' && result}
+      <ResultServices {result} {pending} />
+    {/if}
+  {/snippet}
+</Scene>
 
 <style>
-  .home {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-  }
   .input-wrap {
     position: relative;
+  }
+  /* Holds the strip's place until /services answers: 14 px gap and 20 px icons. */
+  .strip-slot {
+    display: flow-root;
+    min-height: 34px;
+  }
+  .setup-hint {
+    margin: 36px 0 0;
+    color: var(--text-muted);
+    font-size: 0.86rem;
+    line-height: 1.5;
+  }
+  .setup-hint a {
+    color: var(--text);
+    text-underline-offset: 0.2em;
+  }
+
+  @media (min-width: 860px) {
+    .setup-hint { margin-top: 24px; }
   }
 </style>

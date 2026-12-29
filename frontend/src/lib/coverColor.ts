@@ -3,9 +3,10 @@ export interface Hsl { h: number; s: number; l: number }
 export interface Hue { h: number; s: number }
 
 const BUCKETS = 24;
-const CRUST: Rgb = { r: 0x11, g: 0x11, b: 0x1b };
-const LATTE_BASE: Rgb = { r: 0xef, g: 0xf1, b: 0xf5 };
-// WCAG AA for normal text: the accent carries button labels.
+// The hardest surface the accent is text on in each theme.
+const MOCHA_MANTLE: Rgb = { r: 0x18, g: 0x18, b: 0x25 };
+const LATTE_CRUST: Rgb = { r: 0xdc, g: 0xe0, b: 0xe8 };
+// WCAG AA for normal text.
 const MIN_CONTRAST = 4.5;
 
 function rgbToHsl({ r, g, b }: Rgb): Hsl {
@@ -81,7 +82,7 @@ export function dominantHue(pixels: Uint8ClampedArray): Hue | null {
 
 export function accentFor(hue: Hue, theme: 'dark' | 'light'): Hsl {
   const dark = theme === 'dark';
-  const against = dark ? CRUST : LATTE_BASE;
+  const against = dark ? MOCHA_MANTLE : LATTE_CRUST;
   const step = dark ? 0.02 : -0.02;
   const accent: Hsl = {
     h: hue.h,

@@ -55,7 +55,9 @@
     font-size: 0.92rem;
   }
   button {
-    background: var(--surface1);
+    min-width: 44px;
+    min-height: 44px;
+    background: var(--mantle);
     border: 0;
     border-radius: var(--r-md);
     color: var(--text);

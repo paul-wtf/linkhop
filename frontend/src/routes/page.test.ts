@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, waitFor, fireEvent } from '@testing-library/svelte';
 import type { ConvertResponse } from '#lib/api/types.ts';
+import { addHistory, clearHistory } from '#lib/stores/history.ts';
+import { services } from '#lib/stores/services.ts';
 
 const { page } = vi.hoisted(() => ({ page: { set: (_: { url: URL }) => {} } }));
 vi.mock('$app/state', async () => {
@@ -23,6 +25,9 @@ vi.mock('#lib/api/client.ts', () => ({
 
 import Page from './+page.svelte';
 
+// jsdom has none and logs an error.
+vi.stubGlobal('scrollTo', vi.fn());
+
 function response(title: string): ConvertResponse {
   return {
     source: { service: 'deezer', type: 'track', id: '3', url: 'https://deezer/track/3', title, artists: [], artwork: '' },
@@ -34,6 +39,8 @@ function response(title: string): ConvertResponse {
 describe('home page', () => {
   beforeEach(() => {
     localStorage.clear();
+    clearHistory();
+    services.set({});
     convert.mockReset();
     search.mockReset();
     page.set({ url: new URL('http://localhost/') });
@@ -185,8 +192,92 @@ describe('home page', () => {
         ...whole,
         targets: { tidal: { status: 'not_found' }, spotify: { status: 'ok', url: 'https://spotify/track/9' } }
       });
-      await waitFor(() => expect(row('tidal')).not.toHaveAttribute('aria-busy'));
+      await waitFor(() => expect(container.querySelector('[data-service-id="tidal"]')).toBeNull());
+      expect(await findByText('Nicht bei tidal')).toBeInTheDocument();
       expect(await findByText('Teilen')).toBeInTheDocument();
     });
+  });
+
+  it('shows the start view until something is asked', async () => {
+    services.set({ deezer: { id: 'deezer', name: 'Deezer', capabilities: ['track'] } });
+    addHistory({
+      sourceUrl: 'https://deezer/track/9',
+      title: 'OutRun',
+      artists: ['Kavinsky'],
+      coverUrl: null,
+      timestamp: 1
+    });
+    const { container, getByRole, findByRole, queryByRole } = render(Page);
+    expect(container.querySelector('.scene')).toHaveAttribute('data-variant', 'start');
+    expect(container.querySelector('.sky .strip')).not.toBeNull();
+    expect(container.querySelector('.ground .recent')).not.toBeNull();
+    expect(getByRole('heading', { level: 1, name: /Schick Musik/ })).toBeInTheDocument();
+    expect(getByRole('link', { name: 'Setup' })).toHaveAttribute('href', '/setup');
+
+    convert.mockResolvedValue(response('Nightcall'));
+    page.set({ url: new URL('http://localhost/?url=https%3A%2F%2Fdeezer%2Ftrack%2F3') });
+    await findByRole('heading', { level: 1, name: 'Nightcall' });
+    expect(queryByRole('heading', { name: /Schick Musik/ })).toBeNull();
+  });
+
+  it('converts a recent cover again', async () => {
+    addHistory({
+      sourceUrl: 'https://deezer/track/3',
+      title: 'Nightcall',
+      artists: ['Kavinsky'],
+      coverUrl: null,
+      timestamp: 1
+    });
+    convert.mockResolvedValue(response('Nightcall'));
+    const { getByRole } = render(Page);
+    await fireEvent.click(getByRole('button', { name: /Nightcall/ }));
+    await waitFor(() => expect(convert.mock.calls[0][0]).toBe('https://deezer/track/3'));
+  });
+
+  it('keeps the result variant while loading', async () => {
+    convert.mockReturnValue(new Promise(() => {}));
+    page.set({ url: new URL('http://localhost/?url=https%3A%2F%2Fdeezer%2Ftrack%2F3') });
+    const { container } = render(Page);
+    await waitFor(() => expect(convert).toHaveBeenCalled());
+    expect(container.querySelector('.scene')).toHaveAttribute('data-variant', 'result');
+  });
+
+  it('shows an error on a plain scene', async () => {
+    convert.mockRejectedValue(new Error('boom'));
+    page.set({ url: new URL('http://localhost/?url=https%3A%2F%2Fdeezer%2Ftrack%2F3') });
+    const { container, findByRole } = render(Page);
+    await findByRole('alert');
+    expect(container.querySelector('.scene')).toHaveAttribute('data-variant', 'plain');
+  });
+
+  it('replaces the hero with the error when a conversion fails after its source', async () => {
+    let fail!: (reason: Error) => void;
+    convert.mockImplementation(
+      (_url: string, opts: { onSource: (s: ConvertResponse['source'], pending: string[]) => void }) =>
+        new Promise((_resolve, reject) => {
+          fail = reject;
+          opts.onSource(response('Nightcall').source, ['tidal']);
+        })
+    );
+    page.set({ url: new URL('http://localhost/?url=https%3A%2F%2Fdeezer%2Ftrack%2F3') });
+    const { container, findByRole, queryByRole } = render(Page);
+    await findByRole('heading', { level: 1, name: 'Nightcall' });
+
+    fail(new Error('boom'));
+    await findByRole('alert');
+    expect(queryByRole('heading', { name: 'Nightcall' })).toBeNull();
+    expect(container.querySelector('.hero')).toBeNull();
+    expect(container.querySelector('.scene')).toHaveAttribute('data-variant', 'plain');
+  });
+
+  it('puts the track in the sky and its services on the ground', async () => {
+    convert.mockResolvedValue(response('Nightcall'));
+    page.set({ url: new URL('http://localhost/?url=https%3A%2F%2Fdeezer%2Ftrack%2F3') });
+    const { container, findByRole } = render(Page);
+    await findByRole('heading', { level: 1, name: 'Nightcall' });
+    expect(container.querySelector('.scene')).toHaveAttribute('data-variant', 'result');
+    expect(container.querySelector('.sky h1')).toHaveTextContent('Nightcall');
+    expect(container.querySelector('.sky input')).not.toBeNull();
+    expect(container.querySelector('.ground [data-service-id="deezer"]')).not.toBeNull();
   });
 });

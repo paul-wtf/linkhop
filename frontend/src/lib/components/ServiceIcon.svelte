@@ -1,5 +1,17 @@
 <script lang="ts">
-  let { id }: { id: string } = $props();
+  let { id, size = 20 }: { id: string; size?: number } = $props();
+
+  const COLORS: Record<string, string> = {
+    spotify: '#1ed760',
+    deezer: '#a238ff',
+    tidal: '#25d1da',
+    youtube_music: '#ff0000',
+    apple_music: '#fa243c',
+    bandcamp: '#1da0c3',
+    soundcloud: '#ff5500',
+    qobuz: '#4a90e2'
+  };
+  let color = $derived(COLORS[id] ?? 'var(--overlay0)');
 
   // Brand glyphs from simple-icons. Deezer is no longer part of simple-icons,
   // so its bar mark is drawn below.
@@ -21,7 +33,7 @@
 </script>
 
 {#if id === 'deezer'}
-  <svg class="service-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <svg class="service-icon" width={size} height={size} style:color viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
     {#each [0, 5.15, 10.3, 15.45, 20.6] as x (x)}
       <rect {x} y="16" width="3.4" height="4" rx="0.6" />
     {/each}
@@ -31,7 +43,7 @@
     <rect x="20.6" y="4" width="3.4" height="4" rx="0.6" />
   </svg>
 {:else if PATHS[id]}
-  <svg class="service-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <svg class="service-icon" width={size} height={size} style:color viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
     <path d={PATHS[id]} />
   </svg>
 {/if}
@@ -39,8 +51,5 @@
 <style>
   .service-icon {
     flex-shrink: 0;
-    width: 1.05rem;
-    height: 1.05rem;
-    color: var(--brand);
   }
 </style>

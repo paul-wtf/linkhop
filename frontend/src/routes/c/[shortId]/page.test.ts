@@ -35,6 +35,14 @@ describe('share page', () => {
     expect(lookup).toHaveBeenCalledWith('abc123');
   });
 
+  it('puts the track in the sky and the open count on the ground, without an input', async () => {
+    const { container, findByText } = render(Page);
+    await findByText('42-mal geöffnet');
+    expect(container.querySelector('.ground')).toHaveTextContent('42-mal geöffnet');
+    expect(container.querySelector('.sky h1')).toHaveTextContent('Nightcall');
+    expect(container.querySelector('.sky input')).toBeNull();
+  });
+
   it('does not forward anywhere by default', async () => {
     preferredService.set('tidal');
     const { findByText, queryByText } = render(Page);

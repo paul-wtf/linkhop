@@ -1,19 +1,13 @@
 <script lang="ts">
   import { t } from '#lib/i18n.ts';
-  import { services } from '#lib/stores/services.ts';
-  import { useDeepLinks } from '#lib/stores/preferences.ts';
-  import { toDeepLink } from '#lib/deepLinks.ts';
   import type { BatchConvertResponse } from '#lib/api/types.ts';
+  import ServiceChips from './ServiceChips.svelte';
 
   interface Props {
     batch: BatchConvertResponse;
   }
 
   let { batch }: Props = $props();
-
-  function linkHref(service: string, url: string): string {
-    return $useDeepLinks ? toDeepLink(service, url) : url;
-  }
 </script>
 
 <section class="batch" aria-label={$t('batch_title', { n: batch.items.length })}>
@@ -26,7 +20,7 @@
 
   <ul class="items">
     {#each batch.items as item (item.url)}
-      <li class="row" class:is-error={item.status === 'error'}>
+      <li class="row">
         {#if item.status === 'ok' && item.result}
           <div class="meta">
             {#if item.result.source.artwork}
@@ -37,28 +31,7 @@
               <div class="artist">{item.result.source.artists.join(', ')}</div>
             </div>
           </div>
-          <div class="links">
-            <a
-              class="chip is-source"
-              href={linkHref(item.result.source.service, item.result.source.url)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {$services[item.result.source.service]?.name ?? item.result.source.service}
-            </a>
-            {#each Object.entries(item.result.targets) as [sid, target] (sid)}
-              {#if (target.status === 'ok' || target.status === 'ok_low') && target.url}
-                <a
-                  class="chip"
-                  href={linkHref(sid, target.url)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {$services[sid]?.name ?? sid}{target.status === 'ok_low' ? ' ~' : ''}
-                </a>
-              {/if}
-            {/each}
-          </div>
+          <ServiceChips result={item.result} />
         {:else}
           <div class="err-row">
             <span class="err-url">{item.url}</span>
@@ -102,15 +75,13 @@
     gap: 0.6rem;
   }
   .row {
+    min-height: 44px;
     background: var(--surface0);
     border-radius: var(--r-md);
     padding: 0.85rem 1rem;
     display: flex;
     flex-direction: column;
     gap: 0.65rem;
-  }
-  .row.is-error {
-    opacity: 0.8;
   }
   .meta {
     display: flex;
@@ -137,31 +108,10 @@
   }
   .artist {
     font-size: 0.82rem;
-    color: var(--text-muted);
+    color: var(--text-soft);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-  .chip {
-    font-size: 0.78rem;
-    padding: 0.25rem 0.6rem;
-    border-radius: 999px;
-    background: var(--surface1);
-    color: var(--text);
-    text-decoration: none;
-  }
-  .chip:hover {
-    background: var(--surface2);
-  }
-  .chip.is-source {
-    background: var(--accent-text);
-    color: var(--accent-contrast);
-    font-weight: 600;
   }
   .err-row {
     display: flex;
@@ -174,7 +124,7 @@
     word-break: break-all;
   }
   .err-msg {
-    color: var(--red, #f38ba8);
+    color: var(--error);
     font-size: 0.8rem;
   }
 </style>

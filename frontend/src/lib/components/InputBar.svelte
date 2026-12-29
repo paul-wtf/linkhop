@@ -82,7 +82,7 @@
   }
   .bar.is-disabled { opacity: 0.75; }
   .lead {
-    color: var(--text-dim);
+    color: var(--placeholder);
     display: inline-flex;
     transition: color var(--dur-fast) var(--ease-out);
   }
@@ -98,9 +98,14 @@
     border: none;
     outline: none;
   }
-  input::placeholder { color: var(--text-dim); }
+  input::placeholder {
+    color: var(--placeholder);
+    /* Firefox dims placeholders by default. */
+    opacity: 1;
+  }
   .go {
     flex-shrink: 0;
+    min-height: 44px;
     padding: 0.65rem 1.1rem;
     border: 0;
     border-radius: var(--r-md);

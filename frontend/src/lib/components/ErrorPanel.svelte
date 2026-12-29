@@ -54,22 +54,16 @@
 </section>
 
 <style>
-  /* Freie Card wie ResultCard (base, radius 16, Schatten) — kein
-     transluzenter Rot-Tint als Hintergrund. Kritikalität kommt allein
-     über den linken Akzent-Strip und die rote Überschrift. */
+  /* No red tint behind it: the strip and the red heading carry the severity. */
   .panel {
     position: relative;
-    padding: 1.1rem 1.25rem 1.1rem 1.5rem;
-    background: var(--base);
-    border-radius: var(--r-lg);
-    box-shadow: var(--shadow-card);
-    overflow: hidden;
     animation: card-in var(--dur) var(--ease-spring);
   }
   .panel::before {
     content: '';
     position: absolute;
-    inset: 0 auto 0 0;
+    /* In the gutter, so the text keeps the column's edge. */
+    inset: 0 auto 0 -12px;
     width: 3px;
     background: var(--error);
   }
@@ -108,8 +102,10 @@
     color: var(--text-muted);
     font-family: var(--font-mono);
     font-size: 0.82rem;
+    overflow-wrap: anywhere;
   }
   .debug {
+    min-height: 44px;
     background: var(--surface0);
     border: 0;
     color: var(--text);
@@ -118,10 +114,10 @@
     font: inherit;
     font-size: 0.82rem;
     cursor: pointer;
-    transition: background var(--dur-fast) var(--ease-out);
   }
   .debug:hover {
-    background: var(--surface1);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   @media (prefers-reduced-motion: reduce) {
