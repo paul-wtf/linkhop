@@ -53,6 +53,18 @@ describe('accentFor', () => {
     expect(contrastRatio(hslToRgb(accent), base)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(['dark', 'light'] as const)('is readable as text and under a label in the %s theme', (theme) => {
+    const surface = theme === 'dark' ? { r: 0x18, g: 0x18, b: 0x25 } : { r: 0xdc, g: 0xe0, b: 0xe8 };
+    const label = theme === 'dark' ? { r: 0x11, g: 0x11, b: 0x1b } : { r: 0xef, g: 0xf1, b: 0xf5 };
+    for (let h = 0; h < 360; h += 15) {
+      for (const s of [0.3, 0.6, 1]) {
+        const rgb = hslToRgb(accentFor({ h, s }, theme));
+        expect(contrastRatio(rgb, surface)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(rgb, label)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it('keeps the hue of the cover', () => {
     expect(accentFor({ h: 200, s: 0.5 }, 'dark').h).toBe(200);
   });

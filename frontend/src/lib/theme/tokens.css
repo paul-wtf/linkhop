@@ -55,6 +55,17 @@
   --bar-h: 56px;
   --viewport-r: 16px;
   --viewport-top: var(--bar-h);
+
+  --column: 800px;
+  --gutter: 16px;
+  --pad: calc(var(--frame) + var(--gutter));
+  --shell: calc(var(--column) + 2 * var(--pad));
+}
+
+@media (min-width: 860px) {
+  :root {
+    --gutter: 24px;
+  }
 }
 
 /* ------------------------------------------------------------------ DARK */
@@ -75,7 +86,7 @@
   --canvas-2: var(--mantle);
 
   --accent: #89b4fa;
-  --accent-text: var(--accent);
+  --accent-text: var(--tint, var(--accent));
   --accent-contrast: var(--crust);
 
   --success: #a6e3a1;
@@ -91,15 +102,21 @@
   --border: var(--surface1);
   --text-muted: var(--subtext0);
   --text-dim: var(--overlay2);
+  --text-soft: var(--subtext1);
+  --placeholder: var(--subtext0);
 
-  /* Wallpaper.svelte: Firewatch ridgelines as on paul.wtf, a moon in the
-     accent colour over four ridges on crust. */
+  /* The scene: a moon in the accent colour and four ridges on crust as on
+     paul.wtf, the front one being the ground. */
+  --sky: var(--crust);
   --ridge-1: #1c2030;
   --ridge-2: #181d29;
   --ridge-3: #131622;
   --ridge-4: #0d0d15;
-  --moon-outer: 0.05;
-  --moon-inner: 0.07;
+  --ground: var(--ridge-4);
+  --disc: 0.16;
+  --groove: 0.22;
+  --moon-outer: 0.1;
+  --moon-inner: 0.12;
 }
 
 /* ------------------------------------------------------------------ LIGHT */
@@ -120,12 +137,12 @@
   --canvas-2: var(--mantle);
 
   --accent: #1e66f5;
-  --accent-text: #0a54e8;
+  --accent-text: var(--tint, #0a54e8);
   --accent-contrast: var(--base);
 
   --success: #40a02b;
-  --warning: #df8e1d;
-  --error: #d20f39;
+  --warning: #7d5200;
+  --error: #b00c30;
 
   --shadow-card: 0 10px 30px -12px rgba(76, 79, 105, 0.25);
 
@@ -138,14 +155,20 @@
      für aria-hidden/Deko erlaubt. */
   --text-muted: var(--subtext1);
   --text-dim: var(--subtext1);
+  --text-soft: var(--text);
+  --placeholder: var(--text);
 
-  /* Same ridges, blue-grey that gets lighter towards the front. */
-  --ridge-1: #d3d8e2;
-  --ridge-2: #c9cfdc;
-  --ridge-3: #bfc6d4;
-  --ridge-4: #b0b7c7;
-  --moon-outer: 0.06;
-  --moon-inner: 0.08;
+  /* Lighter towards the front, so content on the ground stays readable. */
+  --sky: var(--crust);
+  --ridge-1: #cfd5e0;
+  --ridge-2: #d6dbe5;
+  --ridge-3: #e2e6ed;
+  --ridge-4: #eff1f5;
+  --ground: var(--ridge-4);
+  --disc: 0.18;
+  --groove: 0.3;
+  --moon-outer: 0.1;
+  --moon-inner: 0.12;
 }
 
 /* ----------------------------------------------------------- GLOBAL BASE */
