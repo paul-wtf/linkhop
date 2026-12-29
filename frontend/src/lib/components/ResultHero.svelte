@@ -307,6 +307,18 @@
     outline-offset: -2px;
   }
 
+  /* No room for the word next to the open bar, and on its own line the button would push the rows down. */
+  @media (max-width: 359px) {
+    .has-open :global(.share .label) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
   @media (min-width: 860px) {
     .hero {
       --cover: 220px;

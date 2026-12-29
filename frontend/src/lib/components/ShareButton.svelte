@@ -101,7 +101,7 @@
         <path d="M12 3v12M8 7l4-4 4 4" />
         <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
       </svg>
-      {$t('share')}
+      <span class="label">{$t('share')}</span>
     </button>
   {:else if status === 'loading'}
     <button type="button" class="primary" disabled>

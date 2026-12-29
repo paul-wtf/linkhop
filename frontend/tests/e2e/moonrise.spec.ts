@@ -636,6 +636,26 @@ test.describe('phone details', () => {
     expect(Math.abs((await horizon()) - whileLoading)).toBeLessThanOrEqual(2);
   });
 
+  test('Share fits beside the open bar on a 320 px phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await seed(page, { theme: 'dark', preferred: 'tidal' });
+    await mockApi(page);
+    const conversion = await holdConversion(page);
+    await page.goto(`/?url=${encodeURIComponent(result().source.url)}`);
+    await conversion.send('source');
+    await conversion.send('targets');
+    await expect(page.getByRole('link', { name: 'In Tidal öffnen' })).toBeVisible();
+    const firstRow = async () => {
+      await settle(page);
+      return (await box(page.locator('[data-service-id]').first())).y;
+    };
+    const before = await firstRow();
+
+    await conversion.send('done');
+    await expect(page.getByRole('button', { name: 'Teilen' })).toBeVisible();
+    expect(Math.abs((await firstRow()) - before)).toBeLessThanOrEqual(2);
+  });
+
   test('only an inexact match warns about its other matches', async ({ page }) => {
     const { targets } = result();
     const alternatives = targets.soundcloud.alternatives;
