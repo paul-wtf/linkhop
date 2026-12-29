@@ -423,6 +423,16 @@ test.describe('phone details', () => {
     }
   });
 
+  test('reduced motion shows every row at once', async ({ page }) => {
+    await seed(page, { theme: 'dark', preferred: 'tidal' });
+    await openResult(page);
+
+    const delays = await page
+      .locator('[data-service-id]')
+      .evaluateAll((rows) => rows.map((row) => getComputedStyle(row).animationDelay));
+    expect(delays).toEqual(['0s', '0s', '0s', '0s', '0s']);
+  });
+
   test('keyboard focus brings a cut-off cover fully into view', async ({ page }) => {
     await seed(page, { theme: 'dark', history: HISTORY });
     await openStart(page);
