@@ -269,7 +269,7 @@ jobs:
           pnpm gen:api
 
       - name: Build and push image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: frontend
           push: true
