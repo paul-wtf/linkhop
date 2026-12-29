@@ -16,6 +16,8 @@ export default defineConfig({
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:8080',
     // The specs assert the German texts; the page follows the browser language.
     locale: 'de-DE',
+    // For machines on which Playwright's own Chromium cannot start.
+    launchOptions: { executablePath: process.env.E2E_CHROMIUM || undefined },
     trace: 'retain-on-failure'
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }]

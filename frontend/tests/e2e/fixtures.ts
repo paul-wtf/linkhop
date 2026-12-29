@@ -1,0 +1,120 @@
+import type { Page } from '@playwright/test';
+import type { ConvertResponse, SearchResponse, ServicesResponse } from '#lib/api/types.ts';
+import type { HistoryEntry } from '#lib/stores/history.ts';
+
+export const PHONE = { width: 390, height: 844 };
+export const DESKTOP = { width: 1280, height: 800 };
+
+export const COVER = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#e9925c"/></svg>'
+)}`;
+
+export const SERVICES: ServicesResponse = {
+  services: [
+    { id: 'spotify', name: 'Spotify', capabilities: ['track', 'album', 'artist'] },
+    { id: 'tidal', name: 'Tidal', capabilities: ['track', 'album', 'artist'] },
+    { id: 'deezer', name: 'Deezer', capabilities: ['track', 'album', 'artist'] },
+    { id: 'apple_music', name: 'Apple Music', capabilities: ['track', 'album', 'artist'] },
+    { id: 'youtube_music', name: 'YouTube Music', capabilities: ['track', 'album', 'artist'] },
+    { id: 'soundcloud', name: 'SoundCloud', capabilities: ['track'] },
+    { id: 'bandcamp', name: 'Bandcamp', capabilities: ['track', 'album', 'artist'] },
+    { id: 'qobuz', name: 'Qobuz', capabilities: ['track', 'album', 'artist'] }
+  ]
+};
+
+const TARGETS: ConvertResponse['targets'] = {
+  tidal: { status: 'ok', url: 'https://tidal.com/browse/track/402817365' },
+  deezer: { status: 'ok', url: 'https://www.deezer.com/track/3157208841' },
+  apple_music: { status: 'ok', url: 'https://music.apple.com/us/album/1790024417?i=1790024423' },
+  youtube_music: { status: 'ok', url: 'https://music.youtube.com/watch?v=b7Kq2mXw9Zs' },
+  soundcloud: {
+    status: 'ok_low',
+    url: 'https://soundcloud.com/pale-arcade/night-bus-61-live',
+    title: 'Night Bus 61 (Live)',
+    artists: ['Pale Arcade'],
+    confidence: 0.71,
+    alternatives: ['Demo', 'Remix', 'Edit'].map((version, i) => ({
+      status: 'ok_low',
+      url: `https://soundcloud.com/pale-arcade/night-bus-61-${version.toLowerCase()}`,
+      title: `Night Bus 61 (${version})`,
+      artists: ['Pale Arcade'],
+      confidence: 0.6 - i / 10
+    }))
+  },
+  qobuz: { status: 'not_found' },
+  bandcamp: { status: 'error', message: 'search returned non-JSON' }
+};
+
+export function result(
+  overrides: Partial<ConvertResponse['source']> = {},
+  targets: ConvertResponse['targets'] = TARGETS
+): ConvertResponse {
+  return {
+    source: {
+      service: 'spotify',
+      type: 'track',
+      id: '5Qn8cTz1VbRkq0aLm3XeWd',
+      url: 'https://open.spotify.com/track/5Qn8cTz1VbRkq0aLm3XeWd',
+      title: 'Night Bus 61',
+      artists: ['Pale Arcade'],
+      album: 'Last Stop First',
+      album_url: 'https://open.spotify.com/album/2hVn6RkYw0sJq8TzLb4GdE',
+      artwork: COVER,
+      preview_url: 'https://preview.invalid/night-bus-61.mp3',
+      isrc: 'GBK3W2600417',
+      upc: '0602465091174',
+      ...overrides
+    },
+    targets,
+    cache: { hit: false, ttl_seconds: 3600 }
+  };
+}
+
+function stream(response: ConvertResponse): string {
+  const event = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+  const targets = Object.entries(response.targets);
+  return [
+    event('source', { source: response.source, pending: targets.map(([service]) => service) }),
+    ...targets.map(([service, target]) => event('target', { service, result: target })),
+    event('done', response)
+  ].join('');
+}
+
+export async function mockApi(
+  page: Page,
+  opts: { convert?: ConvertResponse; search?: SearchResponse; convertStatus?: number } = {}
+): Promise<void> {
+  const error = (code: string) => ({ error: { code, message: `mocked ${code}` } });
+
+  await page.route(
+    (url) => url.pathname.startsWith('/api/'),
+    (route) => {
+      switch (new URL(route.request().url()).pathname) {
+        case '/api/v1/services':
+          return route.fulfill({ json: SERVICES });
+        case '/api/v1/search':
+          return route.fulfill({ json: opts.search ?? { results: [] } });
+        case '/api/v1/convert/stream':
+          return opts.convertStatus
+            ? route.fulfill({ status: opts.convertStatus, json: error('convert_failed') })
+            : route.fulfill({
+                contentType: 'text/event-stream',
+                body: stream(opts.convert ?? result())
+              });
+        default:
+          return route.fulfill({ status: 501, json: error('not_mocked') });
+      }
+    }
+  );
+}
+
+export async function seed(
+  page: Page,
+  opts: { theme: 'dark' | 'light'; preferred?: string; history?: HistoryEntry[] }
+): Promise<void> {
+  await page.addInitScript(({ theme, preferred, history }) => {
+    localStorage.setItem('linkhop:theme', theme);
+    if (preferred) localStorage.setItem('linkhop:preferred', preferred);
+    if (history) localStorage.setItem('linkhop:history', JSON.stringify(history));
+  }, opts);
+}
