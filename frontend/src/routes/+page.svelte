@@ -260,7 +260,9 @@
       />
     </div>
     {#if view === 'start'}
-      <ServiceStrip />
+      <div class="strip-slot">
+        <ServiceStrip />
+      </div>
     {:else if view === 'loading'}
       <Skeleton part="sky" />
     {:else if view === 'result' && result}
@@ -304,6 +306,11 @@
 <style>
   .input-wrap {
     position: relative;
+  }
+  /* Holds the strip's place until /services answers: 14 px gap and 20 px icons. */
+  .strip-slot {
+    display: flow-root;
+    min-height: 34px;
   }
   .setup-hint {
     margin: 36px 0 0;
