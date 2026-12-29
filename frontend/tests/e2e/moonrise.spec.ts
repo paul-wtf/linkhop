@@ -577,6 +577,43 @@ test.describe('phone details', () => {
     });
   });
 
+  test('the service list stays where it is while services answer', async ({ page }) => {
+    await seed(page, { theme: 'dark' });
+    await mockApi(page);
+    const conversion = await holdConversion(page);
+    await page.goto(`/?url=${encodeURIComponent(result().source.url)}`);
+    await expect(page.locator('.ground .shimmer')).toHaveCount(4);
+    const horizon = async () => (await box(page.locator('.ground'))).y;
+    const whileLoading = await horizon();
+
+    const rows = page.locator('[data-service-id]');
+    const firstRow = async () => {
+      await settle(page);
+      return (await box(rows.first())).y;
+    };
+    await conversion.send('source');
+    await expect(rows.first()).toContainText('Spotify');
+    const atFirst = await firstRow();
+
+    await conversion.send('targets');
+    await expect(page.getByText('Nicht bei Qobuz · Bandcamp fehlgeschlagen')).toBeVisible();
+    expect(Math.abs((await firstRow()) - atFirst)).toBeLessThanOrEqual(2);
+
+    await conversion.send('done');
+    await expect(page.getByRole('button', { name: 'Teilen' })).toBeVisible();
+    expect(Math.abs((await firstRow()) - atFirst)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await horizon()) - whileLoading)).toBeLessThanOrEqual(2);
+  });
+
+  test('a shared link keeps no room for a share button', async ({ page }) => {
+    await seed(page, { theme: 'dark' });
+    await mockApi(page);
+    await page.goto('/c/abc123');
+    await expect(page.getByRole('heading', { name: 'Night Bus 61' })).toBeVisible();
+
+    await expect(page.locator('.hero .actions')).toHaveCSS('height', '0px');
+  });
+
   test('a recent cover picked on a scrolled page shows its result from the top', async ({ page }) => {
     // Low enough for the start page to scroll.
     await page.setViewportSize({ width: PHONE.width, height: 500 });

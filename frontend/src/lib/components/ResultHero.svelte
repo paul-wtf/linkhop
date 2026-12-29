@@ -142,7 +142,7 @@
       </p>
     {/if}
 
-    <div class={['actions', { 'has-open': openUrl }]}>
+    <div class={['actions', { 'has-open': openUrl, 'has-share': share }]}>
       {#if openUrl && openWebUrl}
         <div class="open">
           <a href={openUrl} target="_blank" rel="noopener noreferrer">
@@ -268,6 +268,8 @@
     gap: 8px;
     margin-top: 16px;
   }
+  /* The share button only arrives with the last answer; without its room the rows below would jump. */
+  .actions.has-share { min-height: 48px; }
   .actions.has-open {
     --share-bg: var(--surface0);
     --share-fg: var(--text);
