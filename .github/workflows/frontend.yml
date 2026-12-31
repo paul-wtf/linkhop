@@ -22,7 +22,7 @@ jobs:
 
       # packageManager in frontend/package.json is not auto-detected because
       # pnpm/action-setup@v4 inspects the repo root, not the frontend subdir.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10.34.11
           run_install: false
@@ -73,7 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10.34.11
           run_install: false
@@ -224,7 +224,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10.34.11
           run_install: false
