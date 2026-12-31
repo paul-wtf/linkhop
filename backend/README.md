@@ -43,7 +43,7 @@ database they may create schemas in:
 ```bash
 podman run -d --rm -p 127.0.0.1:55432:5432 \
   -e POSTGRES_USER=linkhop -e POSTGRES_PASSWORD=linkhop -e POSTGRES_DB=linkhop \
-  docker.io/postgres:16-alpine
+  docker.io/postgres:18-alpine
 LINKHOP_TEST_DATABASE_URL=postgres://linkhop:linkhop@127.0.0.1:55432/linkhop go test -race ./...
 ```
 
