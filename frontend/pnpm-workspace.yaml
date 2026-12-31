@@ -1,6 +1,7 @@
 # pnpm 10 ignoriert package.json "pnpm.overrides" — Overrides müssen hier stehen.
 overrides:
   "esbuild@<0.28.1": "^0.28.1"
+  "js-yaml@<4.3.3": "^4.3.3"
 peerDependencyRules:
   allowedVersions:
     "openapi-typescript>typescript": "6"
