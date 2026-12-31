@@ -6,7 +6,7 @@
   "engines": {
     "node": ">=22.17"
   },
-  "packageManager": "pnpm@10.34.10",
+  "packageManager": "pnpm@10.34.11",
   "imports": {
     "#lib/*": "./src/lib/*"
   },
