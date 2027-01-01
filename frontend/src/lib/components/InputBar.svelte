@@ -118,7 +118,9 @@
     cursor: pointer;
     transition: filter var(--dur-fast) var(--ease-out);
   }
-  .go:not(:disabled):hover { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  @media (hover: hover) {
+    .go:not(:disabled):hover { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  }
   .go:not(:disabled):active { filter: brightness(0.95); }
   .go:disabled { opacity: 0.55; cursor: not-allowed; }
 

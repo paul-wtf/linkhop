@@ -656,6 +656,42 @@ test.describe('phone details', () => {
     });
   });
 
+  test.describe('on a touch screen', () => {
+    test.use({ hasTouch: true, isMobile: true });
+
+    test('a tapped button keeps no ring, keyboard focus still draws one', async ({ page }) => {
+      await seed(page, { theme: 'dark', preferred: 'tidal' });
+      await openResult(page);
+      await input(page).fill(result().source.url);
+
+      const share = page.getByRole('button', { name: 'Teilen' });
+      const expectNoRingAfterTap = async (target: Locator, tapped = target) => {
+        // A touch screen keeps :hover after a tap. The click is swallowed so the button stays.
+        await tapped.evaluate((el) =>
+          el.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            (el as HTMLElement).dataset.tapped = 'yes';
+          })
+        );
+        await tapped.tap();
+        await expect(tapped).toHaveAttribute('data-tapped', 'yes');
+        expect(await tapped.evaluate((el) => el.matches(':hover'))).toBe(true);
+        expect.soft((await ring(target))[0], `${target}`).toBe('none');
+      };
+
+      await expectNoRingAfterTap(page.locator('.go'));
+      await expectNoRingAfterTap(page.locator('.open'), page.locator('.open a'));
+      await expectNoRingAfterTap(share);
+      await expectNoRingAfterTap(page.locator('.badge'), page.locator('button.cover'));
+
+      await page.locator('.open button').focus();
+      await page.keyboard.press('Tab');
+      await expect(share).toBeFocused();
+      expect(await ring(share)).toEqual(RING);
+    });
+  });
+
   test('the service list stays where it is while services answer', async ({ page }) => {
     await seed(page, { theme: 'dark' });
     await mockApi(page);

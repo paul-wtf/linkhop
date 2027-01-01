@@ -228,7 +228,9 @@
     background: var(--accent-text);
     color: var(--accent-contrast);
   }
-  .cover:hover .badge { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  @media (hover: hover) {
+    .cover:hover .badge { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  }
   .meta {
     min-width: 0;
     overflow-wrap: anywhere;
@@ -286,7 +288,9 @@
     background: var(--accent-text);
     color: var(--accent-contrast);
   }
-  .open:hover { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  @media (hover: hover) {
+    .open:hover { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  }
   .open a {
     display: flex;
     flex: 1;

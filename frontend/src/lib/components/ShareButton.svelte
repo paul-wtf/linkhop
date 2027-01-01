@@ -172,7 +172,9 @@
     width: 16px;
     height: 16px;
   }
-  .primary:not(:disabled):hover { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  @media (hover: hover) {
+    .primary:not(:disabled):hover { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  }
   .primary:not(:disabled):active { filter: brightness(0.95); }
   .primary:disabled { opacity: 0.7; cursor: default; }
   .spinner {
