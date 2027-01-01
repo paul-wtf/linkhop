@@ -11,6 +11,17 @@
         "dockerfile"
       ],
       "groupName": "base images"
+    },
+    {
+      "description": "Overrides keep transitive dependencies on a patched version. A new major would be forced on packages that were written for the old one.",
+      "matchDepTypes": [
+        "pnpm.overrides",
+        "pnpm-workspace.overrides"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
     }
   ]
 }
