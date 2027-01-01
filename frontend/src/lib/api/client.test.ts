@@ -6,7 +6,7 @@ import { convert, convertStream, lookup, services, ApiError } from './client';
 const CACHE_MISS = { hit: false, ttl_seconds: 0 };
 
 const server = setupServer();
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
