@@ -152,8 +152,6 @@
   .expanded {
     flex-basis: 100%;
   }
-  /* Primär-Button-Rezept: Akzent-Bg, crust/base-Text, radius 10, Hover
-     nur Farbe (brightness), kein Lift. */
   .primary {
     display: inline-flex;
     align-items: center;
@@ -163,19 +161,22 @@
     color: var(--share-fg, var(--accent-contrast));
     border: none;
     border-radius: var(--r-md);
+    box-shadow: var(--share-edge, none);
     padding: 0 1.15rem;
     font: inherit;
     font-weight: 700;
     font-size: 0.95rem;
     cursor: pointer;
-    transition: filter var(--dur-fast) var(--ease-out);
+    transition: opacity var(--dur-fast) var(--ease-out);
   }
   .icon {
     width: 16px;
     height: 16px;
   }
-  .primary:not(:disabled):hover { filter: brightness(1.12); }
-  .primary:not(:disabled):active { filter: brightness(0.95); }
+  @media (hover: hover) {
+    .primary:not(:disabled):hover { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  }
+  .primary:not(:disabled):active { opacity: 0.8; }
   .primary:disabled { opacity: 0.7; cursor: default; }
   .spinner {
     width: 0.85em;
@@ -194,6 +195,7 @@
     background: var(--surface0);
     border: 0;
     border-radius: var(--r-xs);
+    box-shadow: var(--shadow-card);
     padding: 0.35rem 0.9rem;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -206,6 +208,7 @@
     background: var(--surface0);
     border: 0;
     border-radius: var(--r-md);
+    box-shadow: var(--shadow-card);
     color: var(--text);
     font: inherit;
     font-size: 0.82rem;
@@ -224,8 +227,8 @@
     width: 9rem;
     max-width: 9rem;
     aspect-ratio: 1;
-    background: #eff1f5;
-    fill: #11111b;
+    background: #ececec;
+    fill: #000000;
     border-radius: var(--r-md);
   }
   .error { color: var(--error); font-size: 0.88rem; }

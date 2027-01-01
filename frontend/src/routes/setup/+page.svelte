@@ -117,7 +117,11 @@
     font-size: 0.85rem;
     text-decoration: none;
   }
-  .back:hover { color: var(--accent-text); }
+  .back:hover {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   h1 {
     margin: 0;
     font-family: var(--font-display);
@@ -148,7 +152,7 @@
     margin: 0 0 0.65rem;
     padding: 0.75rem 0.9rem;
     border-radius: var(--r-md);
-    background: var(--mantle);
+    background: var(--surface0);
     overflow-x: auto;
   }
   pre code {

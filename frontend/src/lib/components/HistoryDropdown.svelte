@@ -202,7 +202,11 @@
     cursor: pointer;
     transition: color var(--dur-fast) var(--ease-out);
   }
-  .clear:hover { color: var(--error); }
+  .clear:hover {
+    color: var(--error);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 
   @media (max-width: 520px) {
     .title { max-width: 10rem; }

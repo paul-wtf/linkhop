@@ -171,12 +171,17 @@
   }
   button:hover {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .copy-all {
     color: var(--text);
     font-size: 0.9rem;
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+  .copy-all:hover {
+    text-decoration-thickness: 2px;
   }
   .identifier {
     color: var(--text-muted);

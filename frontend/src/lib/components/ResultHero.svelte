@@ -227,9 +227,14 @@
     border-radius: 50%;
     background: var(--accent-text);
     color: var(--accent-contrast);
-    transition: filter var(--dur-fast) var(--ease-out);
   }
-  .cover:hover .badge { filter: brightness(1.12); }
+  @media (hover: hover) {
+    .cover:hover .badge {
+      outline: 2px solid var(--accent-text);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 2px var(--bg);
+    }
+  }
   .meta {
     min-width: 0;
     overflow-wrap: anywhere;
@@ -275,6 +280,7 @@
   .actions.has-open {
     --share-bg: var(--surface0);
     --share-fg: var(--text);
+    --share-edge: var(--shadow-card);
   }
   .open {
     display: flex;
@@ -287,7 +293,9 @@
     background: var(--accent-text);
     color: var(--accent-contrast);
   }
-  .open:hover { filter: brightness(1.12); }
+  @media (hover: hover) {
+    .open:hover { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  }
   .open a {
     display: flex;
     flex: 1;

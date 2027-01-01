@@ -40,8 +40,8 @@ describe('dominantHue', () => {
 
 describe('accentFor', () => {
   it.each(['dark', 'light'] as const)('is readable as text and under a label in the %s theme', (theme) => {
-    const surface = theme === 'dark' ? { r: 0x18, g: 0x18, b: 0x25 } : { r: 0xdc, g: 0xe0, b: 0xe8 };
-    const label = theme === 'dark' ? { r: 0x11, g: 0x11, b: 0x1b } : { r: 0xef, g: 0xf1, b: 0xf5 };
+    const surface = theme === 'dark' ? { r: 0x12, g: 0x12, b: 0x12 } : { r: 0xd6, g: 0xd6, b: 0xd6 };
+    const label = theme === 'dark' ? { r: 0x00, g: 0x00, b: 0x00 } : { r: 0xec, g: 0xec, b: 0xec };
     for (let h = 0; h < 360; h += 15) {
       for (const s of [0.3, 0.6, 1]) {
         const rgb = hslToRgb(accentFor({ h, s }, theme));

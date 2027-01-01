@@ -178,6 +178,79 @@ const pageSize = (page: Page) =>
 
 const covers = (page: Page) => page.locator('.recent button');
 
+const RING = ['solid', '2px', '2px'];
+
+const ring = (el: Locator) =>
+  el.evaluate((node) => {
+    const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(node);
+    return [outlineStyle, outlineWidth, outlineOffset];
+  });
+
+const background = (el: Locator) => el.evaluate((node) => getComputedStyle(node).backgroundColor);
+
+const shadow = async (page: Page, token: string, width: number) =>
+  `${await tokenColor(page, token)} 0px 0px 0px ${width}px`;
+
+async function expectDimmedWhilePressed(button: Locator) {
+  const { mouse } = button.page();
+  await expect(button).toHaveCSS('opacity', '1');
+  await button.hover();
+  await mouse.down();
+  await expect(button).toHaveCSS('opacity', '0.8');
+  // Released elsewhere, so that no click follows.
+  await mouse.move(0, 0);
+  await mouse.up();
+  await expect(button).toHaveCSS('opacity', '1');
+}
+
+async function expectUnderlineOnHover(target: Locator) {
+  await expect(target).toHaveCSS('text-decoration-line', 'none');
+  await target.hover();
+  await expect(target).toHaveCSS('text-decoration-line', 'underline');
+  await expect(target).toHaveCSS('text-underline-offset', '3px');
+}
+
+// The contrast of a see-through hover surface against what lies under it.
+async function surfaceContrast(el: Locator, under: Locator) {
+  const css = await background(el);
+  expect(css).toMatch(/^color\(srgb .* \/ /);
+  const [r, g, b, alpha] = css.match(/[\d.]+/g)!.map(Number);
+  const base = rgb(await background(under));
+  const over = (channel: number, below: number) => channel * 255 * alpha + below * (1 - alpha);
+  return contrastRatio({ r: over(r, base.r), g: over(g, base.g), b: over(b, base.b) }, base);
+}
+
+const tokenColor = (page: Page, token: string) =>
+  page.evaluate((name) => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.color = `var(${name})`;
+    const { color } = getComputedStyle(probe);
+    probe.remove();
+    return color;
+  }, token);
+
+async function expectRingOnHover(target: Locator, hovered = target) {
+  expect(await ring(target)).not.toEqual(RING);
+  await hovered.hover();
+  await expect.poll(() => ring(target)).toEqual(RING);
+  await expect(target).toHaveCSS('outline-color', await tokenColor(target.page(), '--accent-text'));
+}
+
+async function expectNoRingAfterTap(target: Locator, tapped = target) {
+  // A touch screen keeps :hover after a tap. The click is swallowed so the button stays.
+  await tapped.evaluate((el) =>
+    el.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      (el as HTMLElement).dataset.tapped = 'yes';
+    })
+  );
+  await tapped.tap();
+  await expect(tapped).toHaveAttribute('data-tapped', 'yes');
+  expect(await tapped.evaluate((el) => el.matches(':hover'))).toBe(true);
+  expect.soft((await ring(target))[0], `${target}`).toBe('none');
+}
+
 async function expectNoCard(locator: Locator) {
   await expect(locator).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(locator).toHaveCSS('box-shadow', 'none');
@@ -286,7 +359,7 @@ for (const theme of ['dark', 'light'] as const) {
       await expectSameSurfaceOnHover(buttons);
 
       const qr = page.getByRole('button', { name: 'QR-Code' });
-      await expect(qr).toHaveCSS('box-shadow', 'none');
+      await expect(qr).not.toHaveCSS('box-shadow', /inset/);
       await qr.click();
       await expect(qr).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByRole('img', { name: /QR-Code für/ })).toBeVisible();
@@ -296,6 +369,93 @@ for (const theme of ['dark', 'light'] as const) {
       expect((await pageSize(page)).width).toBeLessThanOrEqual(PHONE.width);
       await checkAndCapture(page, `phone-share-qr-${theme}`);
       await expectReadableOnHover(buttons, 3);
+    });
+
+    test('grey controls on the ridges have an edge', async ({ page }) => {
+      await seed(page, { theme, preferred: 'tidal' });
+      await openResult(page);
+      const edge = await shadow(page, '--surface1', 1);
+
+      const bar = page.locator('.input-wrap .bar');
+      await expect.soft(bar).toHaveCSS('box-shadow', edge);
+      await input(page).focus();
+      await expect(bar).toHaveCSS('box-shadow', await shadow(page, '--accent-text', 2));
+      await input(page).blur();
+
+      const share = page.getByRole('button', { name: 'Teilen' });
+      await expect.soft(share).toHaveCSS('box-shadow', edge);
+      await share.click();
+
+      const qr = page.getByRole('button', { name: 'QR-Code' });
+      const copy = page.getByRole('button', { name: 'Kurzlink kopieren' });
+      for (const control of [page.locator('.short'), copy, qr]) {
+        await expect.soft(control).toHaveCSS('box-shadow', edge);
+      }
+      await qr.click();
+      await expect(qr).toHaveCSS(
+        'box-shadow',
+        `${await shadow(page, '--accent-text', 2)} inset`
+      );
+    });
+
+    test('a filled share button needs no edge', async ({ page }) => {
+      await seed(page, { theme });
+      await openResult(page);
+
+      await expect(page.getByRole('button', { name: 'Teilen' })).toHaveCSS('box-shadow', 'none');
+    });
+
+    test('the skeleton starts lighter than the back ridge', async ({ page }) => {
+      await seed(page, { theme });
+      await mockApi(page);
+      await holdConversion(page);
+      await page.goto(`/?url=${encodeURIComponent(result().source.url)}`);
+      const parts = page.locator('.hero .shimmer');
+      await expect(parts).toHaveCount(4);
+
+      const from = `linear-gradient(100deg, ${await tokenColor(page, '--surface1')} 0%`;
+      for (const part of await parts.all()) {
+        const image = await part.evaluate((el) => getComputedStyle(el).backgroundImage);
+        expect(image.slice(0, from.length)).toBe(from);
+      }
+    });
+
+    test('a pressed filled or grey button dims', async ({ page }) => {
+      await seed(page, { theme, preferred: 'tidal' });
+      await openResult(page);
+      // The go button is disabled while the field is empty.
+      await input(page).fill(result().source.url);
+
+      await expectDimmedWhilePressed(page.locator('.go'));
+      await expectDimmedWhilePressed(page.getByRole('button', { name: 'Teilen' }));
+    });
+
+    test('a hovered copy button stands out from the ground', async ({ page }) => {
+      await seed(page, { theme });
+      await openResult(page);
+      const copy = page.getByRole('button', { name: 'Spotify-Link kopieren' });
+
+      await copy.hover();
+      await settle(page);
+      expect(await surfaceContrast(copy, page.locator('.ground'))).toBeGreaterThanOrEqual(1.25);
+    });
+
+    test('hovered service chips are underlined', async ({ page }) => {
+      await seed(page, { theme });
+      await mockApi(page, { batch: BATCH });
+      await page.goto(`/?url=${encodeURIComponent(BATCH.items.map(({ url }) => url).join(' '))}`);
+      await expect(page.locator('.batch').getByRole('link', { name: 'Tidal' })).toHaveCount(2);
+
+      await expectUnderlineOnHover(page.locator('.batch .chip.is-source').first());
+      await expectUnderlineOnHover(page.locator('.batch .chip:not(.is-source)').first());
+    });
+
+    test('hovered "clear history" is underlined', async ({ page }) => {
+      await seed(page, { theme, history: HISTORY });
+      await openStart(page);
+      await input(page).focus();
+
+      await expectUnderlineOnHover(page.getByRole('button', { name: 'Verlauf leeren' }));
     });
 
     test('start fits a phone screen', async ({ page }) => {
@@ -361,6 +521,10 @@ for (const theme of ['dark', 'light'] as const) {
       const blocks = await page.locator('.block').all();
       expect(blocks.length).toBeGreaterThan(0);
       for (const block of blocks) await expectNoCard(block);
+      const ground = await background(page.locator('.ground'));
+      for (const pre of await page.locator('pre').all()) {
+        expect(await background(pre)).not.toBe(ground);
+      }
       await expectTargets(page.locator('.scene'), 5);
       await checkAndCapture(page, `phone-setup-${theme}`);
       await expectSameSurfaceOnHover(page.locator('.block button'));
@@ -448,6 +612,70 @@ for (const theme of ['dark', 'light'] as const) {
       expect((await pageSize(page)).height).toBeLessThanOrEqual(DESKTOP.height);
 
       await checkAndCapture(page, `desktop-start-${theme}`);
+    });
+
+    for (const withCover of [true, false]) {
+      test(`hover shows on buttons and links, ${withCover ? 'with' : 'without'} a cover`, async ({
+        page
+      }) => {
+        await seed(page, { theme, preferred: 'tidal' });
+        await openResult(page, withCover ? result() : result({ artwork: '' }));
+        // The go button is disabled while the field is empty.
+        await input(page).fill(result().source.url);
+
+        await expectRingOnHover(page.locator('.go'));
+        await expectRingOnHover(page.locator('.open'));
+        await expectRingOnHover(page.getByRole('button', { name: 'Teilen' }));
+        await expectRingOnHover(page.locator('.badge'), page.locator('button.cover'));
+        await expect(page.locator('.badge')).toHaveCSS(
+          'box-shadow',
+          `${await tokenColor(page, '--bg')} 0px 0px 0px 2px`
+        );
+
+        const link = page.locator('[data-service-id="spotify"] .link');
+        const name = link.locator('.service-name');
+        await expect(name).toHaveCSS('text-decoration-line', 'none');
+        await link.hover();
+        await expect(name).toHaveCSS('text-decoration-line', 'underline');
+
+        const copyAll = page.locator('.copy-all');
+        await copyAll.hover();
+        await expect(copyAll).toHaveCSS('text-decoration-thickness', '2px');
+      });
+    }
+
+    test('the other matches stand out from the ground', async ({ page }) => {
+      await seed(page, { theme, preferred: 'tidal' });
+      await openResult(page);
+      await page.locator('[data-service-id="soundcloud"] .more').click();
+      const menu = page.locator('.alt-menu');
+      await settle(page);
+
+      const surface = await background(menu);
+      expect(surface).not.toBe(await background(page.locator('.ground')));
+      expect(await background(menu.locator('button.selected'))).not.toBe(surface);
+      const other = menu.locator('button:not(.selected)').first();
+      await other.hover();
+      await expect(other).not.toHaveCSS('background-color', surface);
+      await expect(other).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    });
+
+    test('a hovered recent cover gets a ring that is not cut off', async ({ page }) => {
+      await seed(page, { theme, history: HISTORY });
+      await openStart(page);
+      const thumb = covers(page).first().locator('.thumb');
+
+      for (const viewport of [DESKTOP, PHONE]) {
+        await page.setViewportSize(viewport);
+        await page.mouse.move(0, 0);
+        await expect.poll(() => ring(thumb)).not.toEqual(RING);
+        await expectRingOnHover(thumb, covers(page).first());
+
+        const row = await box(page.locator('.recent'));
+        const cover = await box(thumb);
+        expect(cover.x - FOCUS_RING).toBeGreaterThanOrEqual(row.x);
+        expect(cover.y - FOCUS_RING).toBeGreaterThanOrEqual(row.y);
+      }
     });
   });
 }
@@ -605,6 +833,34 @@ test.describe('phone details', () => {
       await logo(page).click();
       await expectStart(page);
       expect(await conversion.aborted()).toBe(true);
+    });
+  });
+
+  test.describe('on a touch screen', () => {
+    test.use({ hasTouch: true, isMobile: true });
+
+    test('a tapped button keeps no ring, keyboard focus still draws one', async ({ page }) => {
+      await seed(page, { theme: 'dark', preferred: 'tidal' });
+      await openResult(page);
+      await input(page).fill(result().source.url);
+
+      const share = page.getByRole('button', { name: 'Teilen' });
+      await expectNoRingAfterTap(page.locator('.go'));
+      await expectNoRingAfterTap(page.locator('.open'), page.locator('.open a'));
+      await expectNoRingAfterTap(share);
+      await expectNoRingAfterTap(page.locator('.badge'), page.locator('button.cover'));
+      await expect(page.locator('.badge')).toHaveCSS('box-shadow', 'none');
+
+      await page.locator('.open button').focus();
+      await page.keyboard.press('Tab');
+      await expect(share).toBeFocused();
+      expect(await ring(share)).toEqual(RING);
+    });
+
+    test('a tapped recent cover keeps no ring', async ({ page }) => {
+      await seed(page, { theme: 'dark', history: HISTORY });
+      await openStart(page);
+      await expectNoRingAfterTap(covers(page).first().locator('.thumb'), covers(page).first());
     });
   });
 

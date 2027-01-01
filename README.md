@@ -54,8 +54,8 @@ matching, since iTunes responses contain no ISRC/UPC.
   the backend itself (see `backend/README.md`)
 - **German and English** interface, chosen from the browser language with a
   manual override
-- **Catppuccin Mocha / Latte** theme with `prefers-color-scheme` auto-detect
-  and a manual toggle
+- **Black Metal** in dark, neutral grey in light, with `prefers-color-scheme`
+  auto-detect and a manual toggle; the cover brings the color
 - Progressive enhancement: `?url=` query parameter triggers an immediate
   conversion, and an OpenSearch description lets browsers add the site as a
   search engine

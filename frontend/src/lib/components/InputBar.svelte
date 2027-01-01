@@ -75,6 +75,7 @@
     padding: 0.4rem 0.4rem 0.4rem 1rem;
     background: var(--surface0);
     border-radius: var(--r-md);
+    box-shadow: var(--shadow-card);
     transition: box-shadow var(--dur-fast) var(--ease-out);
   }
   .bar:focus-within {
@@ -116,10 +117,12 @@
     font-size: 0.92rem;
     letter-spacing: 0.01em;
     cursor: pointer;
-    transition: filter var(--dur-fast) var(--ease-out);
+    transition: opacity var(--dur-fast) var(--ease-out);
   }
-  .go:not(:disabled):hover { filter: brightness(1.12); }
-  .go:not(:disabled):active { filter: brightness(0.95); }
+  @media (hover: hover) {
+    .go:not(:disabled):hover { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  }
+  .go:not(:disabled):active { opacity: 0.8; }
   .go:disabled { opacity: 0.55; cursor: not-allowed; }
 
   @media (max-width: 520px) {

@@ -54,6 +54,8 @@
   }
   .chip:hover {
     background: var(--base);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .chip.is-source {
     background: var(--accent-text);

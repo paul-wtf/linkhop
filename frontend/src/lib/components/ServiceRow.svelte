@@ -182,6 +182,8 @@
   }
   .link:hover .service-name {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .text {
     display: flex;
@@ -252,7 +254,7 @@
     margin: 4px 10px 8px 0;
     padding: 6px;
     border-radius: var(--r-md);
-    background: var(--mantle);
+    background: var(--surface0);
   }
   .alt-menu button {
     display: flex;
@@ -272,7 +274,7 @@
   }
   .alt-menu button:hover,
   .alt-menu button.selected {
-    background: var(--surface0);
+    background: var(--surface1);
     color: var(--text);
   }
   .alt-title {

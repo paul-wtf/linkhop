@@ -1,16 +1,9 @@
 /*
- * linkhop — Zen Design System
+ * linkhop in Black Metal (Bathory), with a grey counterpart for light.
+ * Only the cover has a color: it arrives as --tint.
  *
- * Portiert aus paul.wtf (siehe ~/git/homepage/src/styles/tokens.css), das
- * wiederum die Zen-Variante von ~/.config/quickshell/Theme.qml umsetzt:
- * opake Catppuccin-Flächen, null Borders, Blau als einziger Akzent,
- * JetBrains Mono überall, weicher Schatten nur auf freien Cards.
- *
- * linkhop behält seinen Theme-Toggle (auto/dark/light) — dark ist Mocha,
- * light ist Latte, beide mit identischer Farbdisziplin. Die alten Aliase
- * (--bg, --bg-surface, --border, --text-muted, --text-dim, …) bleiben für
- * Test-Stabilität definiert, zeigen aber jetzt auf die Zen-Werte statt auf
- * Liquid-Glass.
+ * The aliases (--bg, --bg-surface, --border, --text-muted, --text-dim, …)
+ * are kept so that tests and components do not break.
  */
 
 :root {
@@ -68,31 +61,30 @@
 
 /* ------------------------------------------------------------------ DARK */
 :root[data-theme='dark'] {
-  /* Catppuccin Mocha — Namen wie in Theme.qml / paul.wtf. */
-  --crust:    #11111b;
-  --mantle:   #181825;
-  --base:     #1e1e2e;
-  --surface0: #313244;
-  --surface1: #45475a;
-  --overlay0: #6c7086;
-  --overlay2: #9399b2;
-  --subtext0: #a6adc8;
-  --subtext1: #bac2de;
-  --text:     #cdd6f4;
+  --crust:    #000000;
+  --mantle:   #000000;
+  --base:     #121212;
+  --surface0: #222222;
+  --surface1: #333333;
+  --overlay0: #444444;
+  --overlay2: #999999;
+  --subtext0: #999999;
+  --subtext1: #aaaaaa;
+  --text:     #c1c1c1;
 
   --canvas: var(--crust);
   --canvas-2: var(--mantle);
 
-  --accent: #89b4fa;
+  --accent: #c1c1c1;
   --accent-text: var(--tint, var(--accent));
   --accent-contrast: var(--crust);
 
-  --success: #a6e3a1;
-  --warning: #f9e2af;
-  --error: #f38ba8;
+  --success: #5f8787;
+  --warning: #fbcb97;
+  --error: #e78a53;
 
-  /* Schatten NUR auf freien Cards. */
-  --shadow-card: 0 10px 30px -12px rgba(0, 0, 0, 0.55);
+  /* A thin edge, because a shadow cannot be seen on black. */
+  --shadow-card: 0 0 0 1px var(--surface1);
 
   /* Legacy Aliase — used by tests/components. */
   --bg: var(--canvas);
@@ -105,10 +97,10 @@
 
   /* Darker towards the front, as on paul.wtf. */
   --sky: var(--crust);
-  --ridge-1: #1c2030;
-  --ridge-2: #181d29;
-  --ridge-3: #131622;
-  --ridge-4: #0d0d15;
+  --ridge-1: #1c1c1c;
+  --ridge-2: #141414;
+  --ridge-3: #0b0b0b;
+  --ridge-4: #000000;
   --ground: var(--ridge-4);
   --disc: 0.16;
   --groove: 0.22;
@@ -118,51 +110,47 @@
 
 /* ------------------------------------------------------------------ LIGHT */
 :root[data-theme='light'] {
-  /* Catppuccin Latte — gleiche Disziplin, helle Flächen. */
-  --crust:    #dce0e8;
-  --mantle:   #e6e9ef;
-  --base:     #eff1f5;
-  --surface0: #ccd0da;
-  --surface1: #bcc0cc;
-  --overlay0: #9ca0b0;
-  --overlay2: #7c7f93;
-  --subtext0: #6c6f85;
-  --subtext1: #5c5f77;
-  --text:     #4c4f69;
+  --crust:    #d6d6d6;
+  --mantle:   #d6d6d6;
+  --base:     #ececec;
+  --surface0: #c4c4c4;
+  --surface1: #b0b0b0;
+  --overlay0: #8c8c8c;
+  --overlay2: #5a5a5a;
+  --subtext0: #4a4a4a;
+  --subtext1: #3c3c3c;
+  --text:     #121212;
 
   --canvas: var(--crust);
   --canvas-2: var(--mantle);
 
-  --accent: #1e66f5;
-  --accent-text: var(--tint, #0a54e8);
+  --accent: #121212;
+  --accent-text: var(--tint, var(--accent));
   --accent-contrast: var(--base);
 
-  --success: #40a02b;
-  --warning: #7d5200;
-  --error: #b00c30;
+  --success: #2a5555;
+  --warning: #5e4300;
+  --error: #7a340a;
 
-  --shadow-card: 0 10px 30px -12px rgba(76, 79, 105, 0.25);
+  --shadow-card: 0 0 0 1px var(--surface1);
 
   --bg: var(--canvas);
   --bg-surface: var(--base);
   --border: var(--surface1);
-  /* Latte-Korrektur: overlay2/subtext0 erreichen auf crust/mantle/base
-     kein 4.5:1 (gemessen 3.0–4.4:1) — anders als in Mocha. Gedämpfter
-     Content-Text nutzt hier subtext1 (oder dunkler); overlay2 bleibt nur
-     für aria-hidden/Deko erlaubt. */
+  /* overlay2 misses 4.5:1 on surface0, so muted text is darker than it. */
   --text-muted: var(--subtext1);
   --text-dim: var(--subtext1);
   --text-soft: var(--text);
-  --placeholder: var(--text);
+  --placeholder: var(--subtext1);
 
   /* Lighter towards the front, so content on the ground stays readable. */
   --sky: var(--crust);
-  --ridge-1: #cfd5e0;
-  --ridge-2: #d6dbe5;
-  --ridge-3: #e2e6ed;
-  --ridge-4: #eff1f5;
+  --ridge-1: #bdbdbd;
+  --ridge-2: #c9c9c9;
+  --ridge-3: #dadada;
+  --ridge-4: #e6e6e6;
   --ground: var(--ridge-4);
-  --disc: 0.18;
+  --disc: 0.12;
   --groove: 0.3;
   --moon-outer: 0.1;
   --moon-inner: 0.12;
@@ -194,7 +182,7 @@ body {
 }
 
 /* Flacher Canvas — kein Gradient-Mesh, kein Noise-Overlay. Die Fläche
-   trennt sich über die Palette-Leiter (crust → mantle → base), nicht
+   trennt sich über die Palette-Leiter (mantle → base), nicht
    über atmosphärische Blobs. */
 body {
   background: var(--canvas);
@@ -212,8 +200,6 @@ body {
   color: var(--accent-contrast);
 }
 
-/* Fenster-Primitive: opak, borderlos, weicher Schatten. Ersetzt die alte
-   .glass-Klasse (rgba-Fläche + backdrop-filter) 1:1 als opakes Zen-Fenster. */
 .glass {
   background: var(--base);
   border-radius: var(--r-lg);

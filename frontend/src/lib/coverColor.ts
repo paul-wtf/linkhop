@@ -4,8 +4,8 @@ export interface Hue { h: number; s: number }
 
 const BUCKETS = 24;
 // The hardest surface the accent is text on in each theme.
-const MOCHA_MANTLE: Rgb = { r: 0x18, g: 0x18, b: 0x25 };
-const LATTE_CRUST: Rgb = { r: 0xdc, g: 0xe0, b: 0xe8 };
+const DARK_SURFACE: Rgb = { r: 0x12, g: 0x12, b: 0x12 };
+const LIGHT_SURFACE: Rgb = { r: 0xd6, g: 0xd6, b: 0xd6 };
 // WCAG AA for normal text.
 const MIN_CONTRAST = 4.5;
 
@@ -82,7 +82,7 @@ export function dominantHue(pixels: Uint8ClampedArray): Hue | null {
 
 export function accentFor(hue: Hue, theme: 'dark' | 'light'): Hsl {
   const dark = theme === 'dark';
-  const against = dark ? MOCHA_MANTLE : LATTE_CRUST;
+  const against = dark ? DARK_SURFACE : LIGHT_SURFACE;
   const step = dark ? 0.02 : -0.02;
   const accent: Hsl = {
     h: hue.h,
