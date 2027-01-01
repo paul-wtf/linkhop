@@ -17,12 +17,11 @@ const (
 )
 
 var (
-	crust    = color.RGBA{17, 17, 27, 255}
-	base     = color.RGBA{30, 30, 46, 255}
-	surface0 = color.RGBA{49, 50, 68, 255}
-	text     = color.RGBA{205, 214, 244, 255}
-	subtext  = color.RGBA{166, 173, 200, 255}
-	teal     = color.RGBA{148, 226, 213, 255}
+	crust    = color.RGBA{0, 0, 0, 255}
+	base     = color.RGBA{18, 18, 18, 255}
+	surface0 = color.RGBA{34, 34, 34, 255}
+	text     = color.RGBA{193, 193, 193, 255}
+	subtext  = color.RGBA{153, 153, 153, 255}
 )
 
 // Each row is a 5-bit mask, most significant bit leftmost.
@@ -148,9 +147,9 @@ func Render(title, subtitle string, services []string) []byte {
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
 	fillRect(img, 0, 0, width, height, crust)
 	fillRect(img, 56, 56, width-56, height-56, base)
-	fillRect(img, 56, 56, 72, height-56, teal)
+	fillRect(img, 56, 56, 72, height-56, text)
 
-	drawText(img, "LINKHOP.", 116, 108, 4, teal, 400)
+	drawText(img, "LINKHOP.", 116, 108, 4, text, 400)
 	drawText(img, clip(title, 38), 116, 210, 6, text, width-220)
 	if sub := clip(subtitle, 48); sub != "" {
 		drawText(img, sub, 116, 290, 4, subtext, width-220)
