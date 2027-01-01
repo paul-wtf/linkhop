@@ -224,8 +224,8 @@
     width: 9rem;
     max-width: 9rem;
     aspect-ratio: 1;
-    background: #eff1f5;
-    fill: #11111b;
+    background: #ececec;
+    fill: #000000;
     border-radius: var(--r-md);
   }
   .error { color: var(--error); font-size: 0.88rem; }

@@ -89,7 +89,7 @@
     background-size: 200% 100%;
     animation: shimmer 1.6s ease-in-out infinite;
   }
-  /* Latte surface0 is nearly the colour of the back ridge and vanishes on it. */
+  /* Light surface0 is nearly the colour of the back ridge and vanishes on it. */
   :global([data-theme='light']) .hero .shimmer {
     --from: var(--surface1);
     --to: var(--surface0);

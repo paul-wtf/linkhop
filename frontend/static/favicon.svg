@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="0" y="0" width="64" height="64" rx="16" fill="#89b4fa" />
+  <rect x="0" y="0" width="64" height="64" rx="16" fill="#c1c1c1" />
   <text
     x="32"
     y="34"
@@ -8,6 +8,6 @@
     font-family="'JetBrains Mono', ui-monospace, monospace"
     font-weight="800"
     font-size="26"
-    fill="#11111b"
+    fill="#000000"
   >lh</text>
 </svg>

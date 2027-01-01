@@ -23,7 +23,7 @@ const page = ({ size, radius, scale }) => `<!doctype html><style>
     src: url(data:font/woff2;base64,${font}) format('woff2'); }
   html, body { margin: 0; background: transparent; }
   div { width: ${size}px; height: ${size}px; border-radius: ${size * radius}px;
-    background: #89b4fa; color: #11111b; display: grid; place-items: center;
+    background: #c1c1c1; color: #000000; display: grid; place-items: center;
     font: 800 ${size * 0.41 * scale}px JBM; letter-spacing: -0.02em; }
 </style><div>lh</div>`;
 
