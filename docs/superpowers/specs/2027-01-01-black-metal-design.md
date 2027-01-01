@@ -23,7 +23,9 @@ today. Without the blue around it, that color is the only one on the page.
 
 ## Non-goals
 
-- No change to layout, type, spacing, radii, routes, stores or the backend.
+- No change to layout, type, spacing, radii, routes, stores or the backend,
+  except for the colors of the Discord embed (`#C1C1C1`) and the link preview
+  image, which takes the dark values.
 - The theme switch keeps its three settings and its storage key
   (`linkhop:theme`, auto/dark/light).
 - Service logos keep their brand colors.
