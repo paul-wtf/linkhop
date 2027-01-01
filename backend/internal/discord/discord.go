@@ -29,7 +29,7 @@ const (
 )
 
 const (
-	accent       = 0x89B4FA
+	accent       = 0xC1C1C1
 	maxButtons   = 25
 	rowWidth     = 5
 	maxLabelLen  = 80

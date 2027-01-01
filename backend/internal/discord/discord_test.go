@@ -236,7 +236,7 @@ func TestEmbed(t *testing.T) {
 		"description": "[Tidal](https://tidal.com/track/1)\n" +
 			"[Spotify](https://open.spotify.com/track/sp1)\n" +
 			"[Deezer](https://deezer.com/track/9) (~)",
-		"color":     0x89B4FA,
+		"color":     0xC1C1C1,
 		"thumbnail": map[string]any{"url": "https://img.test/a.jpg"},
 	})
 	if !reflect.DeepEqual(got, want) {
