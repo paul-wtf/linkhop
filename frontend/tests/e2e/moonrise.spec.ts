@@ -178,6 +178,14 @@ const pageSize = (page: Page) =>
 
 const covers = (page: Page) => page.locator('.recent button');
 
+const RING = ['solid', '2px', '2px'];
+
+const ring = (el: Locator) =>
+  el.evaluate((node) => {
+    const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(node);
+    return [outlineStyle, outlineWidth, outlineOffset];
+  });
+
 async function expectNoCard(locator: Locator) {
   await expect(locator).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(locator).toHaveCSS('box-shadow', 'none');
@@ -449,6 +457,46 @@ for (const theme of ['dark', 'light'] as const) {
 
       await checkAndCapture(page, `desktop-start-${theme}`);
     });
+
+    for (const withCover of [true, false]) {
+      test(`hover shows on buttons and links, ${withCover ? 'with' : 'without'} a cover`, async ({
+        page
+      }) => {
+        await seed(page, { theme, preferred: 'tidal' });
+        await openResult(page, withCover ? result() : result({ artwork: '' }));
+        // The go button is disabled while the field is empty.
+        await input(page).fill(result().source.url);
+
+        const accent = await page.evaluate(() => {
+          const probe = document.body.appendChild(document.createElement('i'));
+          probe.style.color = 'var(--accent-text)';
+          const { color } = getComputedStyle(probe);
+          probe.remove();
+          return color;
+        });
+        const expectRingOnHover = async (target: Locator, hovered = target) => {
+          expect(await ring(target)).not.toEqual(RING);
+          await hovered.hover();
+          await expect.poll(() => ring(target)).toEqual(RING);
+          await expect(target).toHaveCSS('outline-color', accent);
+        };
+
+        await expectRingOnHover(page.locator('.go'));
+        await expectRingOnHover(page.locator('.open'));
+        await expectRingOnHover(page.getByRole('button', { name: 'Teilen' }));
+        await expectRingOnHover(page.locator('.badge'), page.locator('button.cover'));
+
+        const link = page.locator('[data-service-id="spotify"] .link');
+        const name = link.locator('.service-name');
+        await expect(name).toHaveCSS('text-decoration-line', 'none');
+        await link.hover();
+        await expect(name).toHaveCSS('text-decoration-line', 'underline');
+
+        const copyAll = page.locator('.copy-all');
+        await copyAll.hover();
+        await expect(copyAll).toHaveCSS('text-decoration-thickness', '2px');
+      });
+    }
   });
 }
 

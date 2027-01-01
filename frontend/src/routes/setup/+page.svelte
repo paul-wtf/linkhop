@@ -117,7 +117,11 @@
     font-size: 0.85rem;
     text-decoration: none;
   }
-  .back:hover { color: var(--accent-text); }
+  .back:hover {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   h1 {
     margin: 0;
     font-family: var(--font-display);

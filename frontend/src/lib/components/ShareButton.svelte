@@ -152,8 +152,6 @@
   .expanded {
     flex-basis: 100%;
   }
-  /* Primär-Button-Rezept: Akzent-Bg, crust/base-Text, radius 10, Hover
-     nur Farbe (brightness), kein Lift. */
   .primary {
     display: inline-flex;
     align-items: center;
@@ -174,7 +172,7 @@
     width: 16px;
     height: 16px;
   }
-  .primary:not(:disabled):hover { filter: brightness(1.12); }
+  .primary:not(:disabled):hover { outline: 2px solid var(--accent-text); outline-offset: 2px; }
   .primary:not(:disabled):active { filter: brightness(0.95); }
   .primary:disabled { opacity: 0.7; cursor: default; }
   .spinner {

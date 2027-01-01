@@ -182,6 +182,8 @@
   }
   .link:hover .service-name {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .text {
     display: flex;

@@ -227,9 +227,8 @@
     border-radius: 50%;
     background: var(--accent-text);
     color: var(--accent-contrast);
-    transition: filter var(--dur-fast) var(--ease-out);
   }
-  .cover:hover .badge { filter: brightness(1.12); }
+  .cover:hover .badge { outline: 2px solid var(--accent-text); outline-offset: 2px; }
   .meta {
     min-width: 0;
     overflow-wrap: anywhere;
@@ -287,7 +286,7 @@
     background: var(--accent-text);
     color: var(--accent-contrast);
   }
-  .open:hover { filter: brightness(1.12); }
+  .open:hover { outline: 2px solid var(--accent-text); outline-offset: 2px; }
   .open a {
     display: flex;
     flex: 1;
