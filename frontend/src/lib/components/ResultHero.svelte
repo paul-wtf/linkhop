@@ -229,7 +229,11 @@
     color: var(--accent-contrast);
   }
   @media (hover: hover) {
-    .cover:hover .badge { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+    .cover:hover .badge {
+      outline: 2px solid var(--accent-text);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 2px var(--bg);
+    }
   }
   .meta {
     min-width: 0;

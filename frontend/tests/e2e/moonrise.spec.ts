@@ -186,6 +186,39 @@ const ring = (el: Locator) =>
     return [outlineStyle, outlineWidth, outlineOffset];
   });
 
+const background = (el: Locator) => el.evaluate((node) => getComputedStyle(node).backgroundColor);
+
+const tokenColor = (page: Page, token: string) =>
+  page.evaluate((name) => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.color = `var(${name})`;
+    const { color } = getComputedStyle(probe);
+    probe.remove();
+    return color;
+  }, token);
+
+async function expectRingOnHover(target: Locator, hovered = target) {
+  expect(await ring(target)).not.toEqual(RING);
+  await hovered.hover();
+  await expect.poll(() => ring(target)).toEqual(RING);
+  await expect(target).toHaveCSS('outline-color', await tokenColor(target.page(), '--accent-text'));
+}
+
+async function expectNoRingAfterTap(target: Locator, tapped = target) {
+  // A touch screen keeps :hover after a tap. The click is swallowed so the button stays.
+  await tapped.evaluate((el) =>
+    el.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      (el as HTMLElement).dataset.tapped = 'yes';
+    })
+  );
+  await tapped.tap();
+  await expect(tapped).toHaveAttribute('data-tapped', 'yes');
+  expect(await tapped.evaluate((el) => el.matches(':hover'))).toBe(true);
+  expect.soft((await ring(target))[0], `${target}`).toBe('none');
+}
+
 async function expectNoCard(locator: Locator) {
   await expect(locator).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(locator).toHaveCSS('box-shadow', 'none');
@@ -369,6 +402,10 @@ for (const theme of ['dark', 'light'] as const) {
       const blocks = await page.locator('.block').all();
       expect(blocks.length).toBeGreaterThan(0);
       for (const block of blocks) await expectNoCard(block);
+      const ground = await background(page.locator('.ground'));
+      for (const pre of await page.locator('pre').all()) {
+        expect(await background(pre)).not.toBe(ground);
+      }
       await expectTargets(page.locator('.scene'), 5);
       await checkAndCapture(page, `phone-setup-${theme}`);
       await expectSameSurfaceOnHover(page.locator('.block button'));
@@ -467,24 +504,14 @@ for (const theme of ['dark', 'light'] as const) {
         // The go button is disabled while the field is empty.
         await input(page).fill(result().source.url);
 
-        const accent = await page.evaluate(() => {
-          const probe = document.body.appendChild(document.createElement('i'));
-          probe.style.color = 'var(--accent-text)';
-          const { color } = getComputedStyle(probe);
-          probe.remove();
-          return color;
-        });
-        const expectRingOnHover = async (target: Locator, hovered = target) => {
-          expect(await ring(target)).not.toEqual(RING);
-          await hovered.hover();
-          await expect.poll(() => ring(target)).toEqual(RING);
-          await expect(target).toHaveCSS('outline-color', accent);
-        };
-
         await expectRingOnHover(page.locator('.go'));
         await expectRingOnHover(page.locator('.open'));
         await expectRingOnHover(page.getByRole('button', { name: 'Teilen' }));
         await expectRingOnHover(page.locator('.badge'), page.locator('button.cover'));
+        await expect(page.locator('.badge')).toHaveCSS(
+          'box-shadow',
+          `${await tokenColor(page, '--bg')} 0px 0px 0px 2px`
+        );
 
         const link = page.locator('[data-service-id="spotify"] .link');
         const name = link.locator('.service-name');
@@ -497,6 +524,40 @@ for (const theme of ['dark', 'light'] as const) {
         await expect(copyAll).toHaveCSS('text-decoration-thickness', '2px');
       });
     }
+
+    test('the other matches stand out from the ground', async ({ page }) => {
+      await seed(page, { theme, preferred: 'tidal' });
+      await openResult(page);
+      await page.locator('[data-service-id="soundcloud"] .more').click();
+      const menu = page.locator('.alt-menu');
+      await settle(page);
+
+      const surface = await background(menu);
+      expect(surface).not.toBe(await background(page.locator('.ground')));
+      expect(await background(menu.locator('button.selected'))).not.toBe(surface);
+      const other = menu.locator('button:not(.selected)').first();
+      await other.hover();
+      await expect(other).not.toHaveCSS('background-color', surface);
+      await expect(other).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    });
+
+    test('a hovered recent cover gets a ring that is not cut off', async ({ page }) => {
+      await seed(page, { theme, history: HISTORY });
+      await openStart(page);
+      const thumb = covers(page).first().locator('.thumb');
+
+      for (const viewport of [DESKTOP, PHONE]) {
+        await page.setViewportSize(viewport);
+        await page.mouse.move(0, 0);
+        await expect.poll(() => ring(thumb)).not.toEqual(RING);
+        await expectRingOnHover(thumb, covers(page).first());
+
+        const row = await box(page.locator('.recent'));
+        const cover = await box(thumb);
+        expect(cover.x - FOCUS_RING).toBeGreaterThanOrEqual(row.x);
+        expect(cover.y - FOCUS_RING).toBeGreaterThanOrEqual(row.y);
+      }
+    });
   });
 }
 
@@ -665,30 +726,22 @@ test.describe('phone details', () => {
       await input(page).fill(result().source.url);
 
       const share = page.getByRole('button', { name: 'Teilen' });
-      const expectNoRingAfterTap = async (target: Locator, tapped = target) => {
-        // A touch screen keeps :hover after a tap. The click is swallowed so the button stays.
-        await tapped.evaluate((el) =>
-          el.addEventListener('click', (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            (el as HTMLElement).dataset.tapped = 'yes';
-          })
-        );
-        await tapped.tap();
-        await expect(tapped).toHaveAttribute('data-tapped', 'yes');
-        expect(await tapped.evaluate((el) => el.matches(':hover'))).toBe(true);
-        expect.soft((await ring(target))[0], `${target}`).toBe('none');
-      };
-
       await expectNoRingAfterTap(page.locator('.go'));
       await expectNoRingAfterTap(page.locator('.open'), page.locator('.open a'));
       await expectNoRingAfterTap(share);
       await expectNoRingAfterTap(page.locator('.badge'), page.locator('button.cover'));
+      await expect(page.locator('.badge')).toHaveCSS('box-shadow', 'none');
 
       await page.locator('.open button').focus();
       await page.keyboard.press('Tab');
       await expect(share).toBeFocused();
       expect(await ring(share)).toEqual(RING);
+    });
+
+    test('a tapped recent cover keeps no ring', async ({ page }) => {
+      await seed(page, { theme: 'dark', history: HISTORY });
+      await openStart(page);
+      await expectNoRingAfterTap(covers(page).first().locator('.thumb'), covers(page).first());
     });
   });
 

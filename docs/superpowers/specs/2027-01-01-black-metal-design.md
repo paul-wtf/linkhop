@@ -97,7 +97,13 @@ Filled buttons brighten on hover with `brightness(1.12)`. Nobody sees that on
 black, grey and every cover color, so these buttons get a ring instead: 2 px
 `--accent-text`, 2 px away, the same ring they show on keyboard focus. paul.wtf
 treats hover and focus alike too. This replaces the four `brightness(1.12)` in
-`InputBar`, `ResultHero` (twice) and `ShareButton`.
+`InputBar`, `ResultHero` (twice) and `ShareButton`. A hovered recent cover gets
+the same ring, and around the play badge the 2 px between badge and ring are
+filled with `--bg`, so that cover artwork cannot swallow the ring.
+
+On black, `--mantle` is the color of the ground. The `pre` blocks on the setup
+page and the menu of other matches therefore use `--surface0`, and the hovered
+or selected entry in that menu uses `--surface1`.
 
 ## Cover color
 

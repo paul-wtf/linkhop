@@ -152,7 +152,7 @@
     margin: 0 0 0.65rem;
     padding: 0.75rem 0.9rem;
     border-radius: var(--r-md);
-    background: var(--mantle);
+    background: var(--surface0);
     overflow-x: auto;
   }
   pre code {

@@ -85,9 +85,10 @@
     border-radius: var(--r-md);
     object-fit: cover;
     background: var(--surface0);
-    transition: filter var(--dur-fast) var(--ease-out);
   }
-  button:hover .thumb { filter: brightness(1.08); }
+  @media (hover: hover) {
+    button:hover .thumb { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  }
   .title,
   .artists {
     overflow: hidden;
