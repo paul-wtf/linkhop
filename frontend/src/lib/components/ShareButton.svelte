@@ -161,6 +161,7 @@
     color: var(--share-fg, var(--accent-contrast));
     border: none;
     border-radius: var(--r-md);
+    box-shadow: var(--share-edge, none);
     padding: 0 1.15rem;
     font: inherit;
     font-weight: 700;
@@ -194,6 +195,7 @@
     background: var(--surface0);
     border: 0;
     border-radius: var(--r-xs);
+    box-shadow: var(--shadow-card);
     padding: 0.35rem 0.9rem;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -206,6 +208,7 @@
     background: var(--surface0);
     border: 0;
     border-radius: var(--r-md);
+    box-shadow: var(--shadow-card);
     color: var(--text);
     font: inherit;
     font-size: 0.82rem;

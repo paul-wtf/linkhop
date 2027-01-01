@@ -188,6 +188,9 @@ const ring = (el: Locator) =>
 
 const background = (el: Locator) => el.evaluate((node) => getComputedStyle(node).backgroundColor);
 
+const shadow = async (page: Page, token: string, width: number) =>
+  `${await tokenColor(page, token)} 0px 0px 0px ${width}px`;
+
 const tokenColor = (page: Page, token: string) =>
   page.evaluate((name) => {
     const probe = document.body.appendChild(document.createElement('i'));
@@ -327,7 +330,7 @@ for (const theme of ['dark', 'light'] as const) {
       await expectSameSurfaceOnHover(buttons);
 
       const qr = page.getByRole('button', { name: 'QR-Code' });
-      await expect(qr).toHaveCSS('box-shadow', 'none');
+      await expect(qr).not.toHaveCSS('box-shadow', /inset/);
       await qr.click();
       await expect(qr).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByRole('img', { name: /QR-Code für/ })).toBeVisible();
@@ -337,6 +340,55 @@ for (const theme of ['dark', 'light'] as const) {
       expect((await pageSize(page)).width).toBeLessThanOrEqual(PHONE.width);
       await checkAndCapture(page, `phone-share-qr-${theme}`);
       await expectReadableOnHover(buttons, 3);
+    });
+
+    test('grey controls on the ridges have an edge', async ({ page }) => {
+      await seed(page, { theme, preferred: 'tidal' });
+      await openResult(page);
+      const edge = await shadow(page, '--surface1', 1);
+
+      const bar = page.locator('.input-wrap .bar');
+      await expect.soft(bar).toHaveCSS('box-shadow', edge);
+      await input(page).focus();
+      await expect(bar).toHaveCSS('box-shadow', await shadow(page, '--accent-text', 2));
+      await input(page).blur();
+
+      const share = page.getByRole('button', { name: 'Teilen' });
+      await expect.soft(share).toHaveCSS('box-shadow', edge);
+      await share.click();
+
+      const qr = page.getByRole('button', { name: 'QR-Code' });
+      const copy = page.getByRole('button', { name: 'Kurzlink kopieren' });
+      for (const control of [page.locator('.short'), copy, qr]) {
+        await expect.soft(control).toHaveCSS('box-shadow', edge);
+      }
+      await qr.click();
+      await expect(qr).toHaveCSS(
+        'box-shadow',
+        `${await shadow(page, '--accent-text', 2)} inset`
+      );
+    });
+
+    test('a filled share button needs no edge', async ({ page }) => {
+      await seed(page, { theme });
+      await openResult(page);
+
+      await expect(page.getByRole('button', { name: 'Teilen' })).toHaveCSS('box-shadow', 'none');
+    });
+
+    test('the skeleton starts lighter than the back ridge', async ({ page }) => {
+      await seed(page, { theme });
+      await mockApi(page);
+      await holdConversion(page);
+      await page.goto(`/?url=${encodeURIComponent(result().source.url)}`);
+      const parts = page.locator('.hero .shimmer');
+      await expect(parts).toHaveCount(4);
+
+      const from = `linear-gradient(100deg, ${await tokenColor(page, '--surface1')} 0%`;
+      for (const part of await parts.all()) {
+        const image = await part.evaluate((el) => getComputedStyle(el).backgroundImage);
+        expect(image.slice(0, from.length)).toBe(from);
+      }
     });
 
     test('start fits a phone screen', async ({ page }) => {

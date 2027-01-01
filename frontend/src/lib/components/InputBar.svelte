@@ -75,6 +75,7 @@
     padding: 0.4rem 0.4rem 0.4rem 1rem;
     background: var(--surface0);
     border-radius: var(--r-md);
+    box-shadow: var(--shadow-card);
     transition: box-shadow var(--dur-fast) var(--ease-out);
   }
   .bar:focus-within {

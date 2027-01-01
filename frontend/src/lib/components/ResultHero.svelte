@@ -280,6 +280,7 @@
   .actions.has-open {
     --share-bg: var(--surface0);
     --share-fg: var(--text);
+    --share-edge: var(--shadow-card);
   }
   .open {
     display: flex;

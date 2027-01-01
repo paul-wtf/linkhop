@@ -68,7 +68,11 @@ All in `frontend/src/lib/theme/tokens.css`. Token names stay.
 | `--shadow-card` | `0 0 0 1px var(--surface1)` | `0 0 0 1px var(--surface1)` |
 
 Tokens that are not listed keep their value. A shadow cannot be seen on black,
-so floating menus get a thin edge instead.
+so floating menus get a thin edge instead. The grey controls on the ridges (input
+bar, quiet share button, short link and the buttons beside it) get the same edge,
+because `--surface0` on the back ridge is only 1.07:1 in dark and 1.08:1 in
+light. For the same reason the skeleton of the cover block starts at
+`--surface1` in both themes.
 
 Lowest contrast of the critical text colors on the surfaces they stand on: dark
 `#999999` on `#222222` 5.6, `#e78a53` on `#222222` 6.2. Light `#3c3c3c` on
