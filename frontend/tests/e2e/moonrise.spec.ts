@@ -191,6 +191,35 @@ const background = (el: Locator) => el.evaluate((node) => getComputedStyle(node)
 const shadow = async (page: Page, token: string, width: number) =>
   `${await tokenColor(page, token)} 0px 0px 0px ${width}px`;
 
+async function expectDimmedWhilePressed(button: Locator) {
+  const { mouse } = button.page();
+  await expect(button).toHaveCSS('opacity', '1');
+  await button.hover();
+  await mouse.down();
+  await expect(button).toHaveCSS('opacity', '0.8');
+  // Released elsewhere, so that no click follows.
+  await mouse.move(0, 0);
+  await mouse.up();
+  await expect(button).toHaveCSS('opacity', '1');
+}
+
+async function expectUnderlineOnHover(target: Locator) {
+  await expect(target).toHaveCSS('text-decoration-line', 'none');
+  await target.hover();
+  await expect(target).toHaveCSS('text-decoration-line', 'underline');
+  await expect(target).toHaveCSS('text-underline-offset', '3px');
+}
+
+// The contrast of a see-through hover surface against what lies under it.
+async function surfaceContrast(el: Locator, under: Locator) {
+  const css = await background(el);
+  expect(css).toMatch(/^color\(srgb .* \/ /);
+  const [r, g, b, alpha] = css.match(/[\d.]+/g)!.map(Number);
+  const base = rgb(await background(under));
+  const over = (channel: number, below: number) => channel * 255 * alpha + below * (1 - alpha);
+  return contrastRatio({ r: over(r, base.r), g: over(g, base.g), b: over(b, base.b) }, base);
+}
+
 const tokenColor = (page: Page, token: string) =>
   page.evaluate((name) => {
     const probe = document.body.appendChild(document.createElement('i'));
@@ -389,6 +418,44 @@ for (const theme of ['dark', 'light'] as const) {
         const image = await part.evaluate((el) => getComputedStyle(el).backgroundImage);
         expect(image.slice(0, from.length)).toBe(from);
       }
+    });
+
+    test('a pressed filled or grey button dims', async ({ page }) => {
+      await seed(page, { theme, preferred: 'tidal' });
+      await openResult(page);
+      // The go button is disabled while the field is empty.
+      await input(page).fill(result().source.url);
+
+      await expectDimmedWhilePressed(page.locator('.go'));
+      await expectDimmedWhilePressed(page.getByRole('button', { name: 'Teilen' }));
+    });
+
+    test('a hovered copy button stands out from the ground', async ({ page }) => {
+      await seed(page, { theme });
+      await openResult(page);
+      const copy = page.getByRole('button', { name: 'Spotify-Link kopieren' });
+
+      await copy.hover();
+      await settle(page);
+      expect(await surfaceContrast(copy, page.locator('.ground'))).toBeGreaterThanOrEqual(1.25);
+    });
+
+    test('hovered service chips are underlined', async ({ page }) => {
+      await seed(page, { theme });
+      await mockApi(page, { batch: BATCH });
+      await page.goto(`/?url=${encodeURIComponent(BATCH.items.map(({ url }) => url).join(' '))}`);
+      await expect(page.locator('.batch').getByRole('link', { name: 'Tidal' })).toHaveCount(2);
+
+      await expectUnderlineOnHover(page.locator('.batch .chip.is-source').first());
+      await expectUnderlineOnHover(page.locator('.batch .chip:not(.is-source)').first());
+    });
+
+    test('hovered "clear history" is underlined', async ({ page }) => {
+      await seed(page, { theme, history: HISTORY });
+      await openStart(page);
+      await input(page).focus();
+
+      await expectUnderlineOnHover(page.getByRole('button', { name: 'Verlauf leeren' }));
     });
 
     test('start fits a phone screen', async ({ page }) => {

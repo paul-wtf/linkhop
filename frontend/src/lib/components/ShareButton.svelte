@@ -167,7 +167,7 @@
     font-weight: 700;
     font-size: 0.95rem;
     cursor: pointer;
-    transition: filter var(--dur-fast) var(--ease-out);
+    transition: opacity var(--dur-fast) var(--ease-out);
   }
   .icon {
     width: 16px;
@@ -176,7 +176,7 @@
   @media (hover: hover) {
     .primary:not(:disabled):hover { outline: 2px solid var(--accent-text); outline-offset: 2px; }
   }
-  .primary:not(:disabled):active { filter: brightness(0.95); }
+  .primary:not(:disabled):active { opacity: 0.8; }
   .primary:disabled { opacity: 0.7; cursor: default; }
   .spinner {
     width: 0.85em;

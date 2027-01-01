@@ -105,6 +105,9 @@ treats hover and focus alike too. This replaces the four `brightness(1.12)` in
 the same ring, and around the play badge the 2 px between badge and ring are
 filled with `--bg`, so that cover artwork cannot swallow the ring.
 
+A pressed filled button drops to 80 % opacity, since a brightness filter turns
+`#121212` into `#111111`, which nobody can see.
+
 On black, `--mantle` is the color of the ground. The `pre` blocks on the setup
 page and the menu of other matches therefore use `--surface0`, and the hovered
 or selected entry in that menu uses `--surface1`.

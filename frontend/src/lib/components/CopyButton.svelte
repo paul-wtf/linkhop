@@ -58,7 +58,7 @@
     transition: background var(--dur-fast) var(--ease-out);
   }
   .copy:hover {
-    background: color-mix(in srgb, currentColor 12%, transparent);
+    background: color-mix(in srgb, currentColor 20%, transparent);
   }
   .muted {
     color: var(--text-muted);
