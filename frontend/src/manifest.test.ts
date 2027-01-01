@@ -16,7 +16,7 @@ describe('web manifest', () => {
 
   it('ships every icon it names, one of them maskable', () => {
     for (const icon of manifest.icons) {
-      expect(existsSync(`static${icon.src}`), icon.src).toBe(true);
+      expect(existsSync(`static${icon.src.split('?')[0]}`), icon.src).toBe(true);
     }
     expect(manifest.icons.some((i: { purpose?: string }) => i.purpose === 'maskable')).toBe(true);
     expect(manifest.icons.some((i: { sizes: string }) => i.sizes === '512x512')).toBe(true);
